@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from models import Account, Holding, IngestionLog, Liability, Pension, UserProfile
+from models import Account, Asset, Holding, IngestionLog, Liability, Pension, UserProfile
 
 STEPS = [
     ("household", "Household", "Who the plan is for: ages, filing status, income."),
@@ -78,7 +78,7 @@ def completeness(s: Session, p: UserProfile) -> dict:
         ),
         _inp("liabilities", "Debts", 5, s.query(Liability).count() > 0, "payoff timing and cash-flow in the plan (skip if debt-free)", "Portfolio"),
         _inp("pension", "Pension", 5, s.query(Pension).count() > 0, "guaranteed retirement income (skip if none)", "Plan"),
-        _inp("home", "Home value", 5, bool(p.home_value), "net worth and downsizing scenarios", "Plan -> real estate"),
+        _inp("home", "Home and other assets", 5, s.query(Asset).count() > 0, "net worth, downsizing and planned sales", "Settings -> assets"),
     ]
     total = sum(i["weight"] for i in inputs)
     got = sum(i["weight"] for i in inputs if i["filled"])

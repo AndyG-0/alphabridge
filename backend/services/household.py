@@ -11,6 +11,7 @@ from datetime import date
 import numpy as np
 
 from services import aca, healthcare, income_streams, state_rules
+from services import assets as assets_svc
 from services import coverage as coverage_svc
 from services import liabilities as liab_svc
 from services import social_security as ss_svc
@@ -113,6 +114,7 @@ class Flows:
     ss_spouse: tuple[float, float]
     health: list[dict] = field(default_factory=list)
     breakdown: dict = field(default_factory=dict)  # per-category arrays for the UI
+    asset_sales: list[dict] = field(default_factory=list)  # one row per planned asset sale (services/assets.sale_proceeds)
 
 
 def build_flows(
@@ -129,6 +131,7 @@ def build_flows(
     today: date | None = None,
     coverage_options: list | None = None,
     spending_goals: list | None = None,
+    assets: list | None = None,
 ) -> Flows:
     """Year-by-year household cash flows for one candidate retirement age."""
     today = today or date.today()
@@ -192,14 +195,46 @@ def build_flows(
             inflows[y] += r["net"]
             stream_ordinary[y] = r["ordinary"] + r["qualified"]
 
-    # --- existing debts (extra principal stops at retirement unless set to run to payoff); a home sale ends the mortgage
+    # --- physical assets (P19): a planned sale is an inflow of its net proceeds (today's $) and ends that asset's upkeep and
+    # its linked loan. A legacy is_home_sale event still ends the primary home's upkeep, like it ended the old profile home value.
     stop_m = max(round((retire_age - me.age_now) * 12), 0)
+    liab_by_id = {getattr(x, "id", None): x for x in liabilities}
+    loan_sold_y: dict[int, int] = {}  # liability id -> year index its asset is sold
+    held_until: list[tuple] = []  # (asset, first year it is no longer owned)
+    sales, sale_rows = np.zeros(years), []
+    for a in assets or []:
+        y = assets_svc.sale_index(a, this_year, years)
+        end = years if y is None else y
+        if a.kind == "PRIMARY_HOME":
+            end = min(end, home_sale_y)
+        held_until.append((a, end))
+        if y is None:
+            continue
+        loan = liab_by_id.get(a.liability_id) if a.liability_id else None
+        r = assets_svc.sale_proceeds(
+            a, loan, years=y, status=status_, year=this_year, other_income=float(pensions[y]),
+            state=getattr(profile, "state", None), inflation=inflation, extra_stop_month=stop_m, today=today,
+        )  # fmt: skip
+        if loan is not None:
+            loan_sold_y[a.liability_id] = min(loan_sold_y.get(a.liability_id, years), y)
+        if r["net_proceeds"] >= 0:
+            inflows[y] += r["net_proceeds"]
+        else:  # underwater: closing the sale costs money
+            purchases[y] -= r["net_proceeds"]
+        sales[y] += r["net_proceeds"]
+        sale_rows.append({"asset_id": getattr(a, "id", None), "name": a.name, "kind": a.kind} | r)
+
+    # --- existing debts (extra principal stops at retirement unless set to run to payoff); a home sale ends the mortgage
     for liab in liabilities:
         d = liab_svc.debt_service_by_year([liab], years, today, extra_stop_month=stop_m)
+        end = years
         if liab.kind == "MORTGAGE":
-            d[home_sale_y:] = 0
+            end = home_sale_y
+        lid = getattr(liab, "id", None)
+        if lid in loan_sold_y:
+            end = min(end, loan_sold_y[lid])
+        d[end:] = 0
         debt += d
-    escrow = liab_svc.escrow_monthly(liabilities) * 12
 
     # --- spouse still working after the primary retires: their take-home covers part of the spending
     wages = np.zeros(years)
@@ -213,11 +248,17 @@ def build_flows(
     if sp:
         ss_sp = (sp.ss_monthly_67 * 12 * ss_factor(sp.ss_claim_age), me.age_now + sp.years_until(sp.ss_claim_age))
 
-    # --- home upkeep + escrow in retirement (before that they're inside current expenses)
+    # --- upkeep + escrow in retirement (before that they're inside current expenses). Escrow (tax, insurance) outlives the
+    # loan and stops when the home is sold: at a legacy home-sale event for every loan, or at its own asset's sale.
     upkeep, escrow_v = np.zeros(years), np.zeros(years)
-    for y in range(retire_y, min(home_sale_y, years)):
-        upkeep[y] = profile.home_value * profile.home_upkeep_pct
-        escrow_v[y] = escrow
+    for liab in liabilities:
+        lid = getattr(liab, "id", None)
+        end = min(home_sale_y, loan_sold_y.get(lid, years)) if lid is not None else home_sale_y
+        escrow_v[retire_y:end] += (getattr(liab, "escrow_monthly", 0.0) or 0.0) * 12
+    for a, end in held_until:
+        pct = assets_svc.rate(a, "upkeep_pct")
+        for y in range(retire_y, end):
+            upkeep[y] += assets_svc.value_at(a, y) / (1 + inflation) ** y * pct
 
     # --- long-term care, per person
     ltc = np.zeros(years)
@@ -379,7 +420,9 @@ def build_flows(
             "pensions": pensions,
             "spouse_wages": wages,
             "income_streams": stream_ordinary,
+            "asset_sales": sales,
         },
+        asset_sales=sale_rows,
     )
 
 

@@ -8,7 +8,7 @@ from flask import Blueprint, current_app, jsonify, request
 from pydantic import BaseModel, Field, field_validator
 
 import db
-from models import Account, AllowedPlanMenu, CashFlow, Holding, ImportTemplate, IngestionLog, Liability, TaxLot
+from models import Account, AllowedPlanMenu, Asset, CashFlow, Holding, ImportTemplate, IngestionLog, Liability, TaxLot
 from routes._helpers import get_profile
 from schemas import AccountIn, ConfirmedIngest, PlanMenuItemIn, ProfileIn, ProxyMapIn
 from security import safe_filename, validate_upload
@@ -64,12 +64,16 @@ def portfolio():
     accounts = s.query(Account).order_by(Account.id).all()
     t = ingestion.bucket_totals(s)
     debt = sum(liab.balance for liab in s.query(Liability).all())
+    real = sum(max(x.value, 0.0) for x in s.query(Asset).all())
+    investable = sum(t.values())
     return jsonify(
         accounts=[account_dict(a) for a in accounts],
         buckets=t,
-        assets=sum(t.values()),
+        investable=investable,
+        real_assets=real,
+        assets=investable + real,
         liabilities=debt,
-        net_worth=sum(t.values()) - debt,
+        net_worth=investable + real - debt,
         by_owner=ingestion.owner_totals(s),
     )
 

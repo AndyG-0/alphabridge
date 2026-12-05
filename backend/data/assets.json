@@ -1,0 +1,15 @@
+{
+  "verified": false,
+  "retrieved_on": "2026-11-06",
+  "source_url": null,
+  "notes": "Per-kind defaults for physical assets (services/assets.py). All are project assumptions, not sourced figures: appreciation is a nominal annual rate (negative = depreciation), selling_cost_pct is the share of the sale price lost to commissions and closing, upkeep_pct is annual maintenance as a share of value, paid in retirement until the asset is sold (before retirement it is assumed to be inside current expenses). Rental upkeep is 0 because rent is not modeled: carrying costs are assumed to be covered by the rent. The user edits every value per asset.",
+  "kinds": {
+    "PRIMARY_HOME": {"label": "Primary home", "appreciation": 0.03, "selling_cost_pct": 0.06, "upkeep_pct": 0.01},
+    "VACATION_HOME": {"label": "Vacation home", "appreciation": 0.03, "selling_cost_pct": 0.06, "upkeep_pct": 0.01},
+    "RENTAL": {"label": "Rental property", "appreciation": 0.03, "selling_cost_pct": 0.06, "upkeep_pct": 0.0},
+    "LAND": {"label": "Land", "appreciation": 0.03, "selling_cost_pct": 0.08, "upkeep_pct": 0.0},
+    "VEHICLE": {"label": "Vehicle", "appreciation": -0.15, "selling_cost_pct": 0.0, "upkeep_pct": 0.0},
+    "BUSINESS": {"label": "Business stake", "appreciation": 0.0, "selling_cost_pct": 0.05, "upkeep_pct": 0.0},
+    "OTHER": {"label": "Other (collectibles, jewelry, ...)", "appreciation": 0.0, "selling_cost_pct": 0.05, "upkeep_pct": 0.0}
+  }
+}

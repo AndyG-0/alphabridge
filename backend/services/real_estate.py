@@ -18,10 +18,12 @@ def _data() -> dict:
 
 
 def defaults() -> dict:
-    d = _data()
+    from services import assets  # per-kind defaults live in data/assets.json (imported here: assets imports this module)
+
+    d, home = _data(), assets.defaults("PRIMARY_HOME")
     return {
-        "appreciation": d["default_appreciation"],
-        "selling_cost_pct": d["default_selling_cost_pct"],
+        "appreciation": home["appreciation"],
+        "selling_cost_pct": home["selling_cost_pct"],
         "source_url": d["source_url"],
         "retrieved_on": d["retrieved_on"],
         "notes": d["notes"],
@@ -53,6 +55,14 @@ def equity_projection(home_value: float, appreciation: float, mortgages: list[di
     return rows
 
 
+def gain_tax(taxable_gain: float, *, other_income: float = 0.0, status: str, year: int, state: str | None = None) -> float:
+    """Incremental tax on a long-term capital gain stacked on `other_income` (never negative)."""
+    if taxable_gain <= 0:
+        return 0.0
+    with_gain = tax.total_tax(ordinary=other_income, qualified=taxable_gain, status=status, year=year, state=state)["total"]
+    return max(with_gain - tax.total_tax(ordinary=other_income, status=status, year=year, state=state)["total"], 0.0)
+
+
 def downsize(
     *,
     sale_price: float,
@@ -68,16 +78,11 @@ def downsize(
     state: str | None = None,
 ) -> dict:
     """Cash freed by selling and buying smaller: net proceeds, section 121 tax, and the annual upkeep change."""
-    sc = _data()["default_selling_cost_pct"] if selling_cost_pct is None else selling_cost_pct
+    sc = defaults()["selling_cost_pct"] if selling_cost_pct is None else selling_cost_pct
     costs = sale_price * sc
     gain = max(sale_price - costs - cost_basis, 0.0)
     taxable_gain = max(gain - exclusion(status), 0.0)
-    t = 0.0
-    if taxable_gain > 0:
-        t = (
-            tax.total_tax(ordinary=other_income, qualified=taxable_gain, status=status, year=year, state=state)["total"]
-            - tax.total_tax(ordinary=other_income, status=status, year=year, state=state)["total"]
-        )
+    t = gain_tax(taxable_gain, other_income=other_income, status=status, year=year, state=state)
     net = sale_price - costs - mortgage - t
     cash_freed = net - new_home_price
     return {

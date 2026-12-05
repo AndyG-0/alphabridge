@@ -48,8 +48,6 @@ class ProfileIn(BaseModel):
     health_oop_annual: float | None = Field(None, ge=0)
     medicare_monthly_per_person: float | None = Field(None, ge=0)
     health_inflation: float | None = Field(None, ge=0, le=0.15)
-    home_value: float | None = Field(None, ge=0)
-    home_upkeep_pct: float | None = Field(None, ge=0, le=0.1)
     ltc_annual: float | None = Field(None, ge=0)
     ltc_years: float | None = Field(None, ge=0, le=15)
     spending_model: dict | None = None
@@ -145,6 +143,33 @@ class LiabilityIn(BaseModel):
     escrow_monthly: float = Field(0.0, ge=0)
     extra_monthly_payment: float = Field(0.0, ge=0)
     extra_payment_until: str = Field("RETIREMENT", pattern="^(RETIREMENT|PAYOFF)$")
+
+
+class AssetIn(BaseModel):
+    """A physical asset. Rates left out (None) take the kind's default from data/assets.json."""
+
+    name: str = Field(min_length=1, max_length=160)
+    kind: Literal["PRIMARY_HOME", "VACATION_HOME", "RENTAL", "LAND", "VEHICLE", "BUSINESS", "OTHER"] = "OTHER"
+    value: float = Field(0.0, ge=0)
+    as_of: date | None = None  # None = today
+    owner: Literal["SELF", "SPOUSE", "JOINT"] = "JOINT"
+    appreciation: float | None = Field(None, ge=-0.5, le=0.3)
+    cost_basis: float = Field(0.0, ge=0)
+    upkeep_pct: float | None = Field(None, ge=0, le=0.2)
+    selling_cost_pct: float | None = Field(None, ge=0, le=0.5)
+    liability_id: int | None = None
+    sale_year: int | None = Field(None, ge=2000, le=2150)
+
+    def with_defaults(self) -> dict:
+        from services import assets
+
+        d = assets.defaults(self.kind)
+        out = self.model_dump()
+        for k in ("appreciation", "upkeep_pct", "selling_cost_pct"):
+            if out[k] is None:
+                out[k] = d[k]
+        out["as_of"] = out["as_of"] or date.today()
+        return out
 
 
 class PlannedEventIn(BaseModel):

@@ -32,5 +32,11 @@ function serviceWorkerManifest(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), serviceWorkerManifest()],
-  server: { proxy: { '/api': `http://localhost:${process.env.API_PORT ?? 5001}` } },
+  // Pinned + strictPort: drifting to another port changes the origin, which drops the per-origin
+  // token in localStorage, and the resulting 401s trip the backend's auth lockout (429s everywhere).
+  server: {
+    port: Number(process.env.VITE_PORT ?? 5419),
+    strictPort: true,
+    proxy: { '/api': `http://localhost:${process.env.API_PORT ?? 5001}` },
+  },
 })

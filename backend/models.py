@@ -51,8 +51,6 @@ class UserProfile(Base):
     health_oop_annual: Mapped[float] = mapped_column(Float, default=2500)  # per person under 65
     medicare_monthly_per_person: Mapped[float] = mapped_column(Float, default=450)  # Part B + Medigap + Part D
     health_inflation: Mapped[float] = mapped_column(Float, default=0.05)
-    home_value: Mapped[float] = mapped_column(Float, default=0)
-    home_upkeep_pct: Mapped[float] = mapped_column(Float, default=0.01)
     ltc_annual: Mapped[float] = mapped_column(Float, default=100000)  # per person
     ltc_years: Mapped[float] = mapped_column(Float, default=2)  # 0 = ignore long-term care
     ltc_start_age: Mapped[float] = mapped_column(Float, default=85)
@@ -213,6 +211,7 @@ class NetWorthSnapshot(Base):
     satellite: Mapped[float] = mapped_column(Float, default=0)
     dry_powder: Mapped[float] = mapped_column(Float, default=0)
     liabilities: Mapped[float] = mapped_column(Float, default=0)
+    real_assets: Mapped[float] = mapped_column(Float, default=0)  # homes, cars, land... (Asset); included in total
     breakdown: Mapped[dict] = mapped_column(JSON, default=dict)  # {"assets": {tax_bucket: $}, "liabilities": {kind: $}}
 
 
@@ -258,6 +257,31 @@ class Liability(Base):
     def to_dict(self) -> dict:
         d = {c.name: getattr(self, c.name) for c in self.__table__.columns}
         d["payoff_date"] = self.payoff_date.isoformat() if self.payoff_date else None
+        return d
+
+
+class Asset(Base):
+    """A physical asset: home, rental, vehicle, land, business stake. It counts in net worth, and a planned sale feeds the plan
+    its net proceeds (services/assets.py). Rates are nominal; values today's dollars as of `as_of`."""
+
+    __tablename__ = "asset"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user_profile.id"), default=current_user_id)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(20), default="OTHER")  # services/assets.KINDS
+    value: Mapped[float] = mapped_column(Float, default=0)  # current market value
+    as_of: Mapped[date] = mapped_column(Date, default=date.today)
+    owner: Mapped[str] = mapped_column(String(10), default="JOINT")  # SELF | SPOUSE | JOINT
+    appreciation: Mapped[float] = mapped_column(Float, default=0)  # nominal annual rate; negative = depreciation
+    cost_basis: Mapped[float] = mapped_column(Float, default=0)  # 0 = same as value (no gain today)
+    upkeep_pct: Mapped[float] = mapped_column(Float, default=0)  # annual upkeep / value, paid in retirement until sold
+    selling_cost_pct: Mapped[float] = mapped_column(Float, default=0)
+    liability_id: Mapped[int | None] = mapped_column(ForeignKey("liability.id", ondelete="SET NULL"), nullable=True)  # loan a sale pays off
+    sale_year: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = kept for the whole plan
+
+    def to_dict(self) -> dict:
+        d = {c.name: getattr(self, c.name) for c in self.__table__.columns}
+        d["as_of"] = self.as_of.isoformat() if self.as_of else None
         return d
 
 
@@ -541,7 +565,7 @@ class ActionItem(Base):
 
 
 # Tenant scoping (see db._scope_to_user). A test fails when a table is in none of these groups, so new models must be classified.
-USER_SCOPED = (Account, Scenario, Liability, PlannedEvent, Pension, ChatSession, ActionItem, CoverageOption, SpendingGoal)
+USER_SCOPED = (Account, Scenario, Liability, Asset, PlannedEvent, Pension, ChatSession, ActionItem, CoverageOption, SpendingGoal)
 ACCOUNT_CHILDREN = (Holding, TaxLot, AllowedPlanMenu)
 SHARED_TABLES = {
     "user_profile",  # the tenants themselves: reached through routes._helpers.get_profile()

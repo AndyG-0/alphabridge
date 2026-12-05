@@ -93,6 +93,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         "settings_routes",
         "chat_routes",
         "liability_routes",
+        "asset_routes",
         "pension_routes",
         "coverage_routes",
         "spending_goals_routes",

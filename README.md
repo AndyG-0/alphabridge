@@ -18,7 +18,7 @@ cp .env.example .env        # set ACCESS_TOKEN and APP_SECRET to long random str
 podman compose up --build   # or: docker compose up --build  -> http://localhost:8088
 ```
 
-Native development (hot reload): `./dev.sh` (Flask on :5001, Vite on :5173). Demo data: `cd backend && python -m seed`.
+Native development (hot reload): `./dev.sh` (Flask on :5001, Vite on :5419). Demo data: `cd backend && python -m seed`.
 
 Checks: `make check` (mirrors CI). See `SPEC.md`, `TODO.md` and `docs/` for design, backlog and the threat model.
 
