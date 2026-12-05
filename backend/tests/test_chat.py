@@ -182,6 +182,8 @@ def test_every_read_route_family_has_a_chat_tool(client):
         "/api/charts/cashflow",
         "/api/rmd/inherited",
         "/api/liabilities",
+        "/api/assets",
+        "/api/assets/<int:aid>/sale-preview",
         "/api/pensions",
         "/api/coverage-options",
         "/api/spending-goals",

@@ -3,7 +3,7 @@ import { api } from '../api/client'
 import { Card, Err, pct, usd } from '../components/ui'
 import { useAsync } from '../hooks'
 
-const label = (k: string) => k.replaceAll('_', ' ').toLowerCase()
+const label = (k: string) => (k.startsWith('REAL_') ? `${k.slice(5).replaceAll('_', ' ').toLowerCase()} (asset)` : k.replaceAll('_', ' ').toLowerCase())
 
 export default function NetWorthCard() {
   const nw = useAsync(api.netWorth, [])
@@ -49,6 +49,7 @@ export default function NetWorthCard() {
         </div>
         <div>
           <h3 className="font-medium text-slate-300">Milestones</h3>
+          {!!d.latest?.real_assets && <p className="text-xs text-slate-500">Investable net worth, not counting your home and other assets.</p>}
           {d.milestones.reached.slice(-3).map((m) => (
             <p key={m.level} className="text-xs">
               {m.is_fi ? 'FI number ' : ''}
@@ -79,7 +80,7 @@ export default function NetWorthCard() {
           )}
           <p className="mt-1 text-xs text-slate-500">
             Projected from {d.assumptions.baseline ?? 'the first snapshot'} at {pct(d.assumptions.annual_return, 1)}/yr plus{' '}
-            {usd(d.assumptions.monthly_contribution)}/mo.
+            {usd(d.assumptions.monthly_contribution)}/mo{d.latest?.real_assets ? ', investable only' : ''}.
           </p>
         </div>
       </div>

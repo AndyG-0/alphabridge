@@ -132,6 +132,8 @@ export type Owner = 'SELF' | 'SPOUSE' | 'JOINT'
 export interface Portfolio {
   accounts: Account[]
   buckets: { safe_core: number; satellite: number; dry_powder: number }
+  investable: number
+  real_assets: number
   assets: number
   liabilities: number
   net_worth: number
@@ -144,6 +146,8 @@ export interface NetWorthPoint {
   satellite: number
   dry_powder: number
   liabilities: number
+  real_assets?: number
+  investable?: number
   breakdown: { assets?: Record<string, number>; liabilities?: Record<string, number> }
 }
 export interface NetWorthSummary {
@@ -192,8 +196,6 @@ export interface Profile {
   health_oop_annual: number
   medicare_monthly_per_person: number
   health_inflation: number
-  home_value: number
-  home_upkeep_pct: number
   ltc_annual: number
   ltc_years: number
   ltc_start_age: number
@@ -464,6 +466,66 @@ export interface LiabilityIn {
 export interface Liability extends LiabilityIn {
   id: number
 }
+export type AssetKind = 'PRIMARY_HOME' | 'VACATION_HOME' | 'RENTAL' | 'LAND' | 'VEHICLE' | 'BUSINESS' | 'OTHER'
+export interface AssetIn {
+  name: string
+  kind: AssetKind
+  value: number
+  as_of?: string | null
+  owner: Owner
+  /** Nominal annual rate; null = the kind's default. */
+  appreciation: number | null
+  /** 0 = same as today's value. */
+  cost_basis: number
+  upkeep_pct: number | null
+  selling_cost_pct: number | null
+  liability_id: number | null
+  /** Empty = kept to the end of the plan. */
+  sale_year: number | null
+}
+export interface Asset extends AssetIn {
+  id: number
+  as_of: string
+  appreciation: number
+  upkeep_pct: number
+  selling_cost_pct: number
+}
+/** What a sale leaves, in today's dollars (services/assets.sale_proceeds). */
+export interface AssetSale {
+  sale_year: number
+  years_from_now: number
+  sale_price: number
+  selling_costs: number
+  loan_payoff: number
+  cost_basis: number
+  gain: number
+  exclusion: number
+  taxable_gain: number
+  tax: number
+  net_proceeds: number
+  net_proceeds_nominal: number
+}
+export interface AssetRow extends Asset {
+  loan_balance: number
+  equity: number
+  sale: AssetSale | null
+}
+export interface AssetKindDefaults {
+  label: string
+  appreciation: number
+  selling_cost_pct: number
+  upkeep_pct: number
+}
+export interface AssetsOverview {
+  assets: AssetRow[]
+  total_value: number
+  total_equity: number
+  by_kind: Partial<Record<AssetKind, number>>
+  by_owner: Partial<Record<Owner, number>>
+  defaults: { kinds: Record<AssetKind, AssetKindDefaults>; verified: boolean; notes: string }
+  inflation: number
+}
+
 export interface DebtItem extends Liability {
   months_remaining: number | null
   total_interest_remaining: number | null
@@ -1060,6 +1122,11 @@ export const api = {
   },
   liabilityHelp: () => req<{ what: string; steps: string[] }[]>('/liabilities/help'),
   deleteLiability: (id: number) => req<null>(`/liabilities/${id}`, json('DELETE')),
+  assets: () => req<AssetsOverview>('/assets'),
+  addAsset: (a: AssetIn) => req<Asset>('/assets', json('POST', a)),
+  saveAsset: (id: number, a: AssetIn) => req<Asset>(`/assets/${id}`, json('PUT', a)),
+  deleteAsset: (id: number) => req<null>(`/assets/${id}`, json('DELETE')),
+  assetSalePreview: (id: number, year?: number) => req<AssetSale>(`/assets/${id}/sale-preview${year ? `?year=${year}` : ''}`),
   debt: () => req<DebtSummary>('/planner/debt'),
   portfolio: () => req<Portfolio>('/portfolio'),
   xray: () => req<XRay>('/portfolio/xray'),
@@ -1274,6 +1341,8 @@ export interface RealEstatePlan {
   }
   relocation?: { new_spend: number; spend_change: number; state_tax_change: number; annual_saving: number }
   defaults: { appreciation: number; selling_cost_pct: number }
+  home_id: number | null
+  sale_year: number | null
 }
 
 export interface SavedScenario {

@@ -5,8 +5,9 @@ from datetime import date
 from types import SimpleNamespace
 
 import db
-from models import Account, AssumptionOverride, CoverageOption, Liability, Pension, PlannedEvent, RunSnapshot, SpendingGoal
+from models import Account, Asset, AssumptionOverride, CoverageOption, Liability, Pension, PlannedEvent, RunSnapshot, SpendingGoal
 from services import aca, cash_optimizer, household, income_streams, ingestion, state_rules
+from services import assets as assets_svc
 from services import assumptions as assumptions_svc
 from services import coverage as coverage_svc
 from services import healthcare as healthcare_svc
@@ -148,6 +149,7 @@ def build_inputs(profile, accts, debts, events, retire_age: float, rule_of_55=Fa
         real_return_taxable=(1 + mu_t) / (1 + qe.INFLATION) - 1,
         gain_ratio=_gain_ratio(accts),
         coverage_options=db.session().query(CoverageOption).all(),
+        assets=db.session().query(Asset).all(),
         spending_goals=db.session().query(SpendingGoal).all() if goals is None else goals,
     )
     pretax_other = _rule55_locked(accts) if rule_of_55 else 0.0
@@ -321,6 +323,7 @@ def run_fire(profile, n_sims=5000, rule_of_55=False, seed=42, events=None, guard
         out["sustainable_spend_at_earliest_monthly"] = round(qe.sustainable_spend(rebuild(earliest), target_success=target) / 12, 2)
     out["timeline"] = household.timeline(profile, debts, events, retire_age=retire)
     out["debts"] = household.payoff_schedule(profile, debts, retire_age=retire)
+    out["asset_sales"] = fl.asset_sales
     out["health"] = [h for h in fl.health if h["coverage"] != "EMPLOYER" or h["year"] >= this_year + y0][:40]
     cliff_years = [h for h in out["health"] if h.get("over_cliff")]
     notes = []
@@ -349,7 +352,17 @@ def barbell_summary(s) -> dict:
     t = ingestion.bucket_totals(s)
     total = sum(t.values()) or 1.0
     debt = liab_svc.total_balance(s.query(Liability).all())
-    return {"totals": t, "pct": {k: v / total for k, v in t.items()}, "assets": sum(t.values()), "liabilities": debt, "net_worth": sum(t.values()) - debt}
+    inv = sum(t.values())
+    real = assets_svc.totals(s.query(Asset).all())["total"]
+    return {
+        "totals": t,
+        "pct": {k: v / total for k, v in t.items()},
+        "investable": inv,
+        "real_assets": real,
+        "assets": inv + real,
+        "liabilities": debt,
+        "net_worth": inv + real - debt,
+    }
 
 
 def cash_recommendation(s, profile, mmf_yield: float, market) -> dict:
@@ -638,16 +651,24 @@ def real_estate_plan(profile, p: dict | None = None) -> dict:
     p = p or {}
     s = db.session()
     liabs = s.query(Liability).order_by(Liability.id).all()
+    home = assets_svc.primary_home(s.query(Asset).all())
     status = p.get("status") or getattr(profile, "tax_filing_status", "SINGLE")
     year = date.today().year
     d = real_estate_svc.defaults()
-    appr = float(p["appreciation"]) if p.get("appreciation") is not None else d["appreciation"]
-    homes = [x for x in liabs if x.kind == "MORTGAGE"]
-    value = float(p["home_value"]) if p.get("home_value") is not None else float(profile.home_value)
+    if p.get("appreciation") is not None:
+        appr = float(p["appreciation"])
+    else:
+        appr = home.appreciation if home else d["appreciation"]
+    linked = [x for x in liabs if home and x.id == home.liability_id]
+    homes = linked or [x for x in liabs if x.kind == "MORTGAGE"]  # no linked loan: every mortgage, as before assets existed
+    value = float(p["home_value"]) if p.get("home_value") is not None else (home.value if home else 0.0)
+    upkeep = home.upkeep_pct if home else assets_svc.defaults("PRIMARY_HOME")["upkeep_pct"]
     mort = [{"balance": m.balance, "apr": m.apr, "monthly_payment": m.monthly_payment} for m in homes]
     mmf, equity_ret = profile.current_money_market_yield, qe.ASSET_ASSUMPTIONS["US_EQUITY"][0]
     out = {
-        "defaults": d,
+        "defaults": d | {"appreciation": appr},
+        "home_id": home.id if home else None,
+        "sale_year": home.sale_year if home else None,
         "home_value": value,
         "mortgage_balance": sum(m["balance"] for m in mort),
         "equity": value - sum(m["balance"] for m in mort),
@@ -658,14 +679,14 @@ def real_estate_plan(profile, p: dict | None = None) -> dict:
         out["downsize"] = real_estate_svc.downsize(
             sale_price=value,
             mortgage=out["mortgage_balance"],
-            cost_basis=float(p.get("cost_basis") or value),
+            cost_basis=float(p.get("cost_basis") or (home.cost_basis if home and home.cost_basis > 0 else value)),
             new_home_price=float(p["new_home_price"]),
             status=status,
             year=year,
-            selling_cost_pct=p.get("selling_cost_pct"),
+            selling_cost_pct=p["selling_cost_pct"] if p.get("selling_cost_pct") is not None else (home.selling_cost_pct if home else None),
             other_income=float(p.get("other_income") or 0.0),
-            old_upkeep_pct=profile.home_upkeep_pct,
-            new_upkeep_pct=profile.home_upkeep_pct,
+            old_upkeep_pct=upkeep,
+            new_upkeep_pct=upkeep,
             state=getattr(profile, "state", None),
         )
     if p.get("target_col_index") is not None:
@@ -680,6 +701,50 @@ def real_estate_plan(profile, p: dict | None = None) -> dict:
             p.get("target_state"),
         )
     return out
+
+
+def asset_sale_preview(profile, asset, sale_year: int | None = None, other_income: float = 0.0) -> dict:
+    """Net proceeds of selling `asset` in `sale_year` (default: its planned year, else this year), today's dollars.
+    The plan itself stacks the gain on that year's pension income; this preview uses `other_income` instead."""
+    s = db.session()
+    year = date.today().year
+    sy = sale_year or asset.sale_year or year
+    liab = s.get(Liability, asset.liability_id) if asset.liability_id else None
+    stop_m = max(round((profile.target_retirement_age - profile.current_age) * 12), 0)
+    return assets_svc.sale_proceeds(
+        asset,
+        liab,
+        years=max(sy - year, 0),
+        status=getattr(profile, "tax_filing_status", "SINGLE"),
+        year=year,
+        other_income=other_income,
+        state=getattr(profile, "state", None),
+        inflation=qe.INFLATION,
+        extra_stop_month=stop_m,
+    )
+
+
+def assets_overview(profile) -> dict:
+    """Every asset with its equity (value less the linked loan) and, when a sale is planned, what that sale leaves."""
+    s = db.session()
+    rows = s.query(Asset).order_by(Asset.id).all()
+    liabs = {x.id: x for x in s.query(Liability).all()}
+    out = []
+    for a in rows:
+        loan = liabs.get(a.liability_id) if a.liability_id else None
+        r = a.to_dict() | {"loan_balance": loan.balance if loan else 0.0, "equity": a.value - (loan.balance if loan else 0.0)}
+        r["sale"] = asset_sale_preview(profile, a) if a.sale_year else None
+        out.append(r)
+    t = assets_svc.totals(rows)
+    return {
+        "assets": out,
+        "total_value": t["total"],
+        "by_kind": t["by_kind"],
+        "by_owner": t["by_owner"],
+        "total_equity": sum(r["equity"] for r in out),
+        "defaults": assets_svc.defaults(),
+        "inflation": qe.INFLATION,
+    }
 
 
 SCENARIO_METRICS = ("success_rate", "bridge_success_rate", "median_final_real", "p10_final_real")

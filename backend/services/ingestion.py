@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime
 from pydantic import BaseModel
 
 import db
-from models import Account, Holding, IngestionLog, Liability, NetWorthSnapshot, Pension, TaxLot
+from models import Account, Asset, Holding, IngestionLog, Liability, NetWorthSnapshot, Pension, TaxLot
 from services import doc_reader, institutions, validate_parse
 
 MMF_SYMBOLS = {"SPAXX", "FDRXX", "FZFXX", "FZDXX", "SPRXX", "VMFXX", "FCASH", "CORE", "FDLXX", "SWVXX", "CASH"}
@@ -946,6 +946,8 @@ def owner_totals(s) -> dict:
     out = {o: {"assets": 0.0, "liabilities": 0.0} for o in ("SELF", "SPOUSE", "JOINT")}
     for a in s.query(Account).all():
         out.setdefault(a.owner, {"assets": 0.0, "liabilities": 0.0})["assets"] += sum(h.market_value for h in a.holdings)
+    for x in s.query(Asset).all():  # homes, cars, land... count as the owner's assets
+        out.setdefault(x.owner, {"assets": 0.0, "liabilities": 0.0})["assets"] += max(x.value, 0.0)
     for liab in s.query(Liability).all():
         out.setdefault(liab.owner, {"assets": 0.0, "liabilities": 0.0})["liabilities"] += liab.balance
     return out
@@ -962,10 +964,13 @@ def cash_total(s) -> float:
 
 
 def net_worth_breakdown(s) -> dict:
-    """Assets by account tax bucket and debts by kind, for the snapshot's asset/liability breakdown."""
+    """Assets by account tax bucket (physical assets as REAL_<KIND>) and debts by kind, for the snapshot's asset/liability breakdown."""
     assets: dict[str, float] = {}
     for a in s.query(Account).all():
         assets[a.tax_bucket] = assets.get(a.tax_bucket, 0.0) + sum(h.market_value for h in a.holdings)
+    for x in s.query(Asset).all():
+        k = f"REAL_{x.kind}"
+        assets[k] = assets.get(k, 0.0) + max(x.value, 0.0)
     debts: dict[str, float] = {}
     for liab in s.query(Liability).all():
         debts[liab.kind] = debts.get(liab.kind, 0.0) + liab.balance
@@ -977,6 +982,7 @@ def snapshot_net_worth(s, when: datetime | None = None):
     when = when or datetime.now(UTC)
     t = bucket_totals(s)
     debt = sum(liab.balance for liab in s.query(Liability).all())
+    real = sum(max(x.value, 0.0) for x in s.query(Asset).all())
     day = when.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
     row = (
         s.query(NetWorthSnapshot)
@@ -986,6 +992,6 @@ def snapshot_net_worth(s, when: datetime | None = None):
     if row is None:
         row = NetWorthSnapshot(taken_at=when.replace(tzinfo=None))
         s.add(row)
-    row.total, row.liabilities, row.breakdown = sum(t.values()) - debt, debt, net_worth_breakdown(s)
+    row.total, row.liabilities, row.real_assets, row.breakdown = sum(t.values()) + real - debt, debt, real, net_worth_breakdown(s)
     row.safe_core, row.satellite, row.dry_powder = t["safe_core"], t["satellite"], t["dry_powder"]
     return row

@@ -1,3 +1,4 @@
+import AssetsEditor from './AssetsEditor'
 import DataCard from './DataCard'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Liability, type LiabilityIn, type LiabilityKind, type Owner, type Profile } from '../api/client'
@@ -556,17 +557,8 @@ export default function Settings() {
             hint="Health care tends to rise faster than general inflation (2.5%). The extra growth is applied for the next 20 years."
           />
         </Row>
-        <h3 className="mt-4 text-sm font-medium text-slate-300">Home & long-term care</h3>
+        <h3 className="mt-4 text-sm font-medium text-slate-300">Long-term care</h3>
         <Row>
-          <Input label="Home value (today's $)" type="number" value={p.home_value || ''} onChange={num('home_value')} />
-          <Input
-            label="Upkeep (% of home value per year)"
-            type="number"
-            step="0.25"
-            value={+((p.home_upkeep_pct ?? 0.01) * 100).toFixed(2)}
-            onChange={(e) => setP({ ...p, home_upkeep_pct: Number(e.target.value) / 100 })}
-            hint="Repairs and maintenance in retirement. 1% a year is a common rule of thumb. Property tax and insurance come from the mortgage escrow."
-          />
           <Input
             label="Long-term care cost ($/yr per person, today's $)"
             type="number"
@@ -583,6 +575,8 @@ export default function Settings() {
       </Card>
 
       <Liabilities act={act} />
+
+      <AssetsEditor act={act} />
 
       <Card title="LLM router">
         <Row>

@@ -30,8 +30,6 @@ def _profile(**kw):
         health_oop_annual=2500,
         medicare_monthly_per_person=450,
         health_inflation=0.05,
-        home_value=400_000,
-        home_upkeep_pct=0.01,
         ltc_annual=100_000,
         ltc_years=0,
         ltc_start_age=85,
@@ -56,6 +54,24 @@ def _ev(**kw):
         loan_apr=0,
         loan_term_months=60,
         is_home_sale=False,
+    )
+    d.update(kw)
+    return SimpleNamespace(**d)
+
+
+def _asset(**kw):
+    d = dict(
+        id=1,
+        name="Home",
+        kind="PRIMARY_HOME",
+        value=400_000,
+        owner="JOINT",
+        appreciation=0.025,  # = inflation, so the real value (and upkeep) stays flat
+        cost_basis=0.0,
+        upkeep_pct=0.01,
+        selling_cost_pct=0.06,
+        liability_id=None,
+        sale_year=None,
     )
     d.update(kw)
     return SimpleNamespace(**d)
@@ -101,10 +117,11 @@ def test_inflows_pension_and_home_sale():
             _ev(name="Inheritance", kind="INFLOW", amount=100_000, start_year=2040),
             _ev(name="Pension", kind="PENSION", amount=1000, start_year=2037),
             _ev(name="Sell house", kind="INFLOW", amount=300_000, start_year=2045, is_home_sale=True),
-        ]
+        ],
+        assets=[_asset()],
     )
     assert f.income[14] == 100_000 + 12_000 and f.income[11] == 12_000 and f.income[10] == 0
-    assert f.breakdown["home_upkeep"][18] == 4000 and f.breakdown["home_upkeep"][19] == 0
+    assert f.breakdown["home_upkeep"][18] == pytest.approx(4000) and f.breakdown["home_upkeep"][19] == 0
 
 
 def test_health_aca_then_medicare_per_person():

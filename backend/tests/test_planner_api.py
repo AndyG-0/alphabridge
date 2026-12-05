@@ -18,7 +18,6 @@ def _setup(client):
             "spouse_annual_income": 90000,
             "social_security_monthly": 3000,
             "spouse_social_security_monthly": 2000,
-            "home_value": 450000,
         },
     )
     a = client.post("/api/accounts", json={"name": "Brokerage", "owner": "JOINT", "tax_bucket": "TAXABLE_BROKERAGE"}).get_json()

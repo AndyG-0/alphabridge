@@ -61,12 +61,43 @@ def export_json(s) -> dict:
     return out
 
 
+def _legacy_home_assets(tables: dict) -> list[dict]:
+    """Exports from before P19 kept the home as user_profile.home_value: turn it into a PRIMARY_HOME asset on the first mortgage."""
+    from services import assets
+
+    d = assets.defaults("PRIMARY_HOME")
+    out = []
+    for p in tables.get("user_profile", []):
+        if float(p.get("home_value") or 0) <= 0:
+            continue
+        uid = p.get("id")
+        loan = next((x for x in tables.get("liability", []) if x.get("kind") == "MORTGAGE" and x.get("user_id") == uid), None)
+        out.append(
+            {
+                "user_id": uid,
+                "name": "Home",
+                "kind": "PRIMARY_HOME",
+                "value": float(p["home_value"]),
+                "as_of": date.today().isoformat(),
+                "owner": "JOINT",
+                "appreciation": d["appreciation"],
+                "cost_basis": 0.0,
+                "upkeep_pct": float(p["home_upkeep_pct"] if p.get("home_upkeep_pct") is not None else d["upkeep_pct"]),
+                "selling_cost_pct": d["selling_cost_pct"],
+                "liability_id": loan.get("id") if loan else None,
+            }
+        )
+    return out
+
+
 def import_json(s, data: dict) -> dict:
     """Replace all exported tables with the file's contents (one transaction; the caller commits)."""
     if data.get("app") != "alphabridge" or not isinstance(data.get("tables"), dict):
         raise ValueError("not an AlphaBridge export")
     if data.get("version", 0) > EXPORT_VERSION:
         raise ValueError(f"export version {data.get('version')} is newer than this app supports")
+    if "asset" not in data["tables"]:
+        data = {**data, "tables": {**data["tables"], "asset": _legacy_home_assets(data["tables"])}}
     tables = _tables()
     for t in reversed(tables):
         s.execute(delete(t))

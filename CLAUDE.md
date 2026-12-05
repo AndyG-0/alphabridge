@@ -31,13 +31,14 @@ Command Center, Portfolio & Dropzone, AI Analyst & What-If Lab, Settings. Mobile
 ## Commands
 - Backend: `cd backend && source .venv/bin/activate && uv pip install -r requirements.txt && pytest && flask --app app run`
 - Frontend: `cd frontend && npm install && npm run dev` (proxies /api to :5000), `npm run build`
-- Hot-reload dev (native, no podman): `./dev.sh` (Flask `--debug` on :5001 + Vite on :5173; scheduler off unless `ENABLE_SCHEDULER=1`)
+- Hot-reload dev (native, no podman): `./dev.sh` (Flask `--debug` on :5001 + Vite on :5419; scheduler off unless `ENABLE_SCHEDULER=1`)
 - Git hooks: `make hooks` (commit: hygiene, ruff, gitleaks, eslint, prettier, private-data guard; push: mypy, pytest, tsc). CI re-runs them.
 - Seed demo data: `python -m seed`
 - Stack: `podman compose up --build` (or docker compose)
 
 ## Local dev notes
 - macOS AirPlay occupies port 5000: run Flask locally with `flask --app wsgi run -p 5001`; `frontend/vite.config.ts` proxies `/api` to 5001. In containers the backend still listens on 5000 (nginx proxies to it).
+- Vite dev uses port 5419 with `strictPort` (5173 and 5273 are taken by other projects); override with `VITE_PORT`. The API token is stored per origin, so after a port change re-enter `ACCESS_TOKEN` in Settings, or repeated 401s trip the auth lockout (429s).
 - Run Flask with `ENABLE_SCHEDULER=1` only for a single worker (gunicorn is pinned to `-w 1`).
 - Live market data needs no key (Yahoo fallback); set `FRED_API_KEY` for live CPI, `EDGAR_IDENTITY` for SEC requests, and an LLM key in Settings for PDF fallback and deep dives.
 - Container stack serves the UI on `http://localhost:8088` (override with `FRONTEND_PORT`; 8080 is often taken). `.env` is generated from `.env.example` with random `ACCESS_TOKEN`/`APP_SECRET`. The compose file sets `OPENSSL_armcap=0` to avoid SIGILL on podman's ARM VM.

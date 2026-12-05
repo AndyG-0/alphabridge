@@ -81,7 +81,6 @@ TOOLS = [
                 "ss_claim_age": NUM,
                 "spouse_ss_claim_age": NUM,
                 "aca_benchmark_premium_monthly": NUM,
-                "home_value": NUM,
                 "ltc_years": NUM,
                 "guardrails": {"type": "boolean"},
                 "add_purchase_amount": NUM,
@@ -113,6 +112,13 @@ TOOLS = [
         "Debts (mortgage, auto, cards, student, HELOC) with payoff timelines, debt-to-income and a pay-down-vs-invest "
         "recommendation per debt. Profile expenses exclude debt payments.",
         _obj({}),
+    ),
+    (
+        "get_assets",
+        "Physical assets (home, rentals, vacation home, vehicles, land, business) with value, linked loan, equity, growth rate and, "
+        "when a sale year is set, the sale's net proceeds (price, selling costs, loan payoff, capital-gains tax) in today's dollars. "
+        "Pass asset_id and sale_year to preview selling one asset in a given year.",
+        _obj({"asset_id": {"type": "integer"}, "sale_year": {"type": "integer"}}),
     ),
     (
         "get_coverage_options",
@@ -465,7 +471,6 @@ def _fire(a: dict) -> dict:
         "ss_claim_age": "ss_claim_age",
         "spouse_ss_claim_age": "spouse_ss_claim_age",
         "aca_benchmark_premium_monthly": "aca_benchmark_premium_monthly",
-        "home_value": "home_value",
         "ltc_years": "ltc_years",
         "monthly_expenses_current": "monthly_expenses_current",
         "target_success_rate": "target_success_rate",
@@ -578,6 +583,18 @@ def _liabilities() -> dict:
     return liab_svc.debt_summary(
         p, db.session().query(Liability).order_by(Liability.id).all(), p.current_money_market_yield, qe.ASSET_ASSUMPTIONS["US_EQUITY"][0]
     )
+
+
+def _assets(a: dict) -> dict:
+    from models import Asset
+
+    p = get_profile()
+    if a.get("asset_id") is not None:
+        x = db.session().get(Asset, int(a["asset_id"]))
+        if x is None:
+            return {"error": "asset not found"}
+        return x.to_dict() | {"sale": planner.asset_sale_preview(p, x, sale_year=int(a["sale_year"]) if a.get("sale_year") else None)}
+    return planner.assets_overview(p)
 
 
 def _menu(a: dict) -> dict:
@@ -902,6 +919,7 @@ HANDLERS = {
     "what_if_add_position": lambda a: rp.what_if(a["symbol"], float(a["amount"])),
     "get_research_reports": _reports,
     "get_liabilities": lambda a: _liabilities(),
+    "get_assets": _assets,
     "get_pensions": lambda a: _pensions(),
     "get_coverage_options": lambda a: _coverage_options(),
     "get_spending_goals": lambda a: _spending_goals(),

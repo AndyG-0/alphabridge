@@ -1,11 +1,21 @@
 import { useState } from 'react'
 import { api } from '../api/client'
-import { Card, Err, usd } from '../components/ui'
+import { Button, Card, Err, usd } from '../components/ui'
 import { useAsync } from '../hooks'
+
+/** Sets (or clears) the primary home's sale year, so the plan counts the sale's net proceeds. */
+async function planHomeSale(homeId: number, year: number | null) {
+  const home = (await api.assets()).assets.find((a) => a.id === homeId)
+  if (!home) throw new Error('Home not found')
+  const { name, kind, value, owner, appreciation, cost_basis, upkeep_pct, selling_cost_pct, liability_id } = home
+  return api.saveAsset(homeId, { name, kind, value, owner, appreciation, cost_basis, upkeep_pct, selling_cost_pct, liability_id, sale_year: year })
+}
 
 export default function RealEstateCard() {
   const [newHome, setNewHome] = useState(0)
   const [col, setCol] = useState(0)
+  const [saleYear, setSaleYear] = useState(0)
+  const [saleErr, setSaleErr] = useState<unknown>(null)
   const q = `?${newHome > 0 ? `new_home_price=${newHome}&` : ''}${col > 0 ? `target_col_index=${col}` : ''}`
   const r = useAsync(() => api.realEstate(q), [q])
   const d = r.data
@@ -68,6 +78,55 @@ export default function RealEstateCard() {
           {d.downsize.upkeep_change_annual >= 0 ? '+' : ''}
           {usd(d.downsize.upkeep_change_annual)}/yr.
         </p>
+      )}
+      {d.home_id != null && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          {d.sale_year ? <span>The plan sells the home in {d.sale_year}.</span> : <span>The plan keeps the home.</span>}
+          <label>
+            Sell in{' '}
+            <input
+              type="number"
+              aria-label="Sale year"
+              className="w-20 border-b bg-transparent"
+              value={saleYear || ''}
+              placeholder={d.sale_year ? String(d.sale_year) : ''}
+              onChange={(e) => setSaleYear(Number(e.target.value))}
+            />
+          </label>
+          <Button
+            variant="ghost"
+            disabled={!saleYear}
+            onClick={async () => {
+              setSaleErr(null)
+              try {
+                await planHomeSale(d.home_id!, saleYear)
+                setSaleYear(0)
+                r.reload()
+              } catch (e) {
+                setSaleErr(e)
+              }
+            }}
+          >
+            Plan this sale
+          </Button>
+          {d.sale_year && (
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                setSaleErr(null)
+                try {
+                  await planHomeSale(d.home_id!, null)
+                  r.reload()
+                } catch (e) {
+                  setSaleErr(e)
+                }
+              }}
+            >
+              Keep the home
+            </Button>
+          )}
+          <Err error={saleErr} />
+        </div>
       )}
       {d.relocation && (
         <p className="mt-2 text-sm">

@@ -4,7 +4,7 @@ from datetime import date
 
 import db
 from app import create_app
-from models import Account, AllowedPlanMenu, Holding, Liability, PlannedEvent, UserProfile
+from models import Account, AllowedPlanMenu, Asset, Holding, Liability, PlannedEvent, UserProfile
 from services import ingestion
 
 
@@ -22,7 +22,6 @@ def seed(app=None):
         p.current_money_market_yield, p.money_market_yield_override = 0.046, True
         p.spouse_name, p.spouse_birth_date, p.spouse_annual_income = "Demo Spouse", date(1990, 2, 1), 95000
         p.social_security_monthly, p.spouse_social_security_monthly = 3100, 2300
-        p.home_value = 480000
         s.merge(p)
         spec = [
             (
@@ -97,20 +96,33 @@ def seed(app=None):
                     ("FXNAX", "Fidelity US Bond Index", "BOND", 0.00025),
                 ]:
                     s.add(AllowedPlanMenu(account_id=a.id, ticker_or_cusip=sym, fund_name=hn, asset_class=ac, expense_ratio=er))
+        mortgage = Liability(
+            name="Home mortgage",
+            kind="MORTGAGE",
+            balance=310000,
+            apr=0.0325,
+            monthly_payment=1850,
+            payoff_date=date(2049, 3, 1),
+            escrow_monthly=650,
+            owner="JOINT",
+            extra_monthly_payment=300,
+            extra_payment_until="RETIREMENT",
+        )
+        s.add(mortgage)
+        s.flush()
         s.add_all(
             [
-                Liability(
-                    name="Home mortgage",
-                    kind="MORTGAGE",
-                    balance=310000,
-                    apr=0.0325,
-                    monthly_payment=1850,
-                    payoff_date=date(2049, 3, 1),
-                    escrow_monthly=650,
-                    owner="JOINT",
-                    extra_monthly_payment=300,
-                    extra_payment_until="RETIREMENT",
+                Asset(
+                    name="Home",
+                    kind="PRIMARY_HOME",
+                    value=480000,
+                    cost_basis=390000,
+                    appreciation=0.03,
+                    upkeep_pct=0.01,
+                    selling_cost_pct=0.06,
+                    liability_id=mortgage.id,
                 ),
+                Asset(name="Family SUV", kind="VEHICLE", value=32000, appreciation=-0.15, upkeep_pct=0.0, selling_cost_pct=0.0),
                 Liability(name="Car loan", kind="AUTO", balance=18000, apr=0.059, monthly_payment=520),
                 Liability(name="Rewards card", kind="CARD", balance=2400, apr=0.2299, monthly_payment=150),
                 PlannedEvent(name="Two new cars", kind="PURCHASE", amount=70000, start_year=date.today().year + 3, repeat_every_years=10, owner="JOINT"),

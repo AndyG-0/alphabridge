@@ -47,16 +47,17 @@ export default function Dashboard() {
         <div className="flex flex-wrap items-center gap-6">
           <div>
             <div className="text-4xl font-semibold">{usd(pf.data?.net_worth)}</div>
-            {!!pf.data?.liabilities && (
+            {!!(pf.data?.liabilities || pf.data?.real_assets) && (
               <div className="text-xs text-slate-400">
-                {usd(pf.data.assets)} assets − {usd(pf.data.liabilities)} debt
+                {usd(pf.data.investable)} investable{pf.data.real_assets ? ` + ${usd(pf.data.real_assets)} home & other assets` : ''}
+                {pf.data.liabilities ? ` − ${usd(pf.data.liabilities)} debt` : ''}
               </div>
             )}
             <div className="mt-2 space-y-1 text-sm">
               {pie.map((p) => (
                 <div key={p.name} className="flex items-center gap-2">
                   <span className="h-3 w-3 rounded-full" style={{ background: p.color }} />
-                  {p.name}: <b>{usd(p.value)}</b> <span className="text-slate-500">{pf.data?.assets ? pct(p.value / pf.data.assets, 0) : ''}</span>
+                  {p.name}: <b>{usd(p.value)}</b> <span className="text-slate-500">{pf.data?.investable ? pct(p.value / pf.data.investable, 0) : ''}</span>
                 </div>
               ))}
             </div>

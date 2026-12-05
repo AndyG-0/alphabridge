@@ -91,6 +91,20 @@ def debt_service_by_year(liabilities, years: int, today: date | None = None, ext
     return out
 
 
+def balance_after(liab, months: int, extra_stop_month: int | None = None, today: date | None = None) -> float:
+    """Balance still owed after `months` of the same payments `monthly_schedule` makes (what a sale then has to pay off)."""
+    bal = max(liab.balance, 0.0)
+    if months <= 0 or bal <= 0:
+        return bal
+    sched = monthly_schedule(liab, months, extra_stop_month, today)
+    r = liab.apr / 12
+    for pay in sched:
+        bal = max(bal * (1 + r) - pay, 0.0)
+    if liab.monthly_payment > 0 and np.count_nonzero(sched) < months:
+        return 0.0  # payments stopped inside the window: paid off (a stated payoff date can end them before the math would)
+    return bal
+
+
 def escrow_monthly(liabilities) -> float:
     """Property tax / insurance that continue after a mortgage is paid off (today's dollars)."""
     return sum(liab.escrow_monthly for liab in liabilities)

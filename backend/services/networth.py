@@ -16,6 +16,8 @@ def snapshot_dict(r: NetWorthSnapshot) -> dict:
         "satellite": r.satellite,
         "dry_powder": r.dry_powder,
         "liabilities": r.liabilities,
+        "real_assets": r.real_assets or 0.0,
+        "investable": r.total - (r.real_assets or 0.0),
         "breakdown": r.breakdown or {},
     }
 
@@ -27,14 +29,19 @@ def history(s, limit: int | None = None) -> list[dict]:
     return [snapshot_dict(r) for r in q.all()][::-1]
 
 
+def _inv(r: dict) -> float:
+    """Investable net worth: the snapshot total less physical assets (a home revaluation is not portfolio progress)."""
+    return r.get("investable", r["total"])
+
+
 def milestones(series: list[dict], fi_number: float | None = None) -> dict:
-    """Date each round-number (and the FI number) was first reached, plus the next one still ahead. `series` is oldest-first."""
+    """Date each round-number of investable net worth (and the FI number) was first reached, plus the next one still ahead. `series` is oldest-first."""
     fi_level = round(fi_number) if fi_number and fi_number > 0 else None
     levels = sorted({*MILESTONES, *([fi_level] if fi_level else [])})
     reached, nxt = [], None
-    peak = max((r["total"] for r in series), default=0.0)
+    peak = max((_inv(r) for r in series), default=0.0)
     for lv in levels:
-        hit = next((r for r in series if r["total"] >= lv), None)
+        hit = next((r for r in series if _inv(r) >= lv), None)
         if hit:
             reached.append({"level": lv, "reached_on": hit["taken_at"][:10], "is_fi": lv == fi_level})
         elif nxt is None:
@@ -66,14 +73,14 @@ def monthly_drift(series: list[dict], annual_return: float, monthly_contribution
     out = []
     for (y, m), r in sorted(by_month.items()):
         k = (y - t0.year) * 12 + (m - t0.month)
-        planned = project_balance(first["total"], k, annual_return, monthly_contribution)
+        planned = project_balance(_inv(first), k, annual_return, monthly_contribution)
         out.append(
             {
                 "month": f"{y:04d}-{m:02d}",
-                "actual": r["total"],
+                "actual": _inv(r),
                 "planned": planned,
-                "drift": r["total"] - planned,
-                "drift_pct": (r["total"] - planned) / planned if planned else None,
+                "drift": _inv(r) - planned,
+                "drift_pct": (_inv(r) - planned) / planned if planned else None,
             }
         )
     return out
