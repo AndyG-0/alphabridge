@@ -53,6 +53,7 @@ class ParsedRow:
     needs_mapping: bool = False
     currency: str = "USD"  # statement currency; price/value/cost above are already converted to USD
     fx_rate: float = 1.0
+    account_id: int | None = None  # explicit target (aggregator links); wins over account_name matching
 
 
 @dataclass
@@ -766,8 +767,8 @@ def apply_parse(result: ParseResult, filename: str, account_id: int | None, owne
     groups: dict[int, list[ParsedRow]] = {}
     created: set[int] = set()
     for row in result.rows:
-        if account_id:
-            acct = s.get(Account, account_id)
+        if row.account_id or account_id:
+            acct = s.get(Account, row.account_id or account_id)
         else:
             nm = row.account_name or "Imported Account"
             acct = match_account(s, nm, owner)

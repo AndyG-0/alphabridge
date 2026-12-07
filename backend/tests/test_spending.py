@@ -38,7 +38,13 @@ def test_bad_rows_reported():
 def test_import_categorizes_and_dedupes(client):
     r = _post(client, CHASE)
     assert r.status_code == 201 and r.get_json()["added"] == 5 and r.get_json()["uncategorized"] == 1
-    assert _post(client, CHASE).get_json() == {"added": 0, "duplicates": 5, "uncategorized": 1, "row_errors": []}
+    assert _post(client, CHASE).get_json() == {
+        "added": 0,
+        "duplicates": 5,
+        "cross_source_duplicates": {"auto": 0, "suspect": 0},
+        "uncategorized": 1,
+        "row_errors": [],
+    }
     with client.application.app_context():
         cats = {t.description: t.category for t in db.session().query(Transaction)}
     assert cats["SAFEWAY STORE 1234"] == "food" and cats["TEST LANDLORD RENT"] == "housing"

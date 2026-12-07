@@ -20,6 +20,7 @@ import RebalanceCard from './RebalanceCard'
 import RiskCard from './RiskCard'
 import TaxLotsCard from './TaxLotsCard'
 import XRayCard from './XRayCard'
+import { ownerLabels, spouseName } from '../lib/owners'
 
 function MenuGradeCard({ account }: { account: Account }) {
   const g = useAsync(() => api.menuGrade(account.id), [account.id])
@@ -349,8 +350,8 @@ export default function PortfolioDropzone() {
   const ea = useAsync(api.earlyAccess, [pf.data])
   const pens = useAsync(api.pensions)
   const prof = useAsync(api.profile)
-  const spouse = prof.data?.spouse_age ? prof.data.spouse_name || 'Spouse' : ''
-  const OWNERS: Record<Owner, string> = { SELF: 'Mine', SPOUSE: spouse ? `${spouse}'s` : "Spouse's", JOINT: 'Joint' }
+  const spouse = spouseName(prof.data)
+  const OWNERS = ownerLabels(prof.data)
   const HEADERS: Record<Owner, string> = { SELF: 'Your accounts', SPOUSE: spouse ? `${spouse}'s accounts` : "Spouse's accounts", JOINT: 'Joint accounts' }
   const [owner, setOwner] = useState<Owner | ''>('')
   const [askOwner, setAskOwner] = useState<{ names: string; retry: (o: Owner) => void } | null>(null)

@@ -188,9 +188,12 @@ def simplefin_connect():
         return jsonify(error="setup_token required"), 400
     try:
         simplefin.connect(token)
-    except (ValueError, requests.RequestException):
+    except ValueError as e:  # our own messages: bad base64, host not allowed, claim refused
         current_app.logger.warning("simplefin connect failed", exc_info=True)
-        return jsonify(error="SimpleFIN setup failed: check the setup token (single-use) and try again"), 422
+        return jsonify(error=f"SimpleFIN setup failed: {e}"), 422
+    except requests.RequestException:
+        current_app.logger.warning("simplefin connect failed", exc_info=True)
+        return jsonify(error="SimpleFIN setup failed: could not reach SimpleFIN; check the network and try again"), 422
     return jsonify(simplefin.status()), 201
 
 
@@ -198,9 +201,21 @@ def simplefin_connect():
 def simplefin_sync():
     try:
         return jsonify(simplefin.sync())
+    except simplefin.RateLimited as e:
+        return jsonify(error=str(e), retry_at=e.retry_at.isoformat() if e.retry_at else None), 429
     except (ValueError, requests.RequestException):
         current_app.logger.warning("simplefin sync failed", exc_info=True)
         return jsonify(error="SimpleFIN sync failed: reconnect SimpleFIN in Settings if access was revoked (details are in the server log)"), 422
+
+
+@bp.patch("/simplefin/links/<int:link_id>")
+def simplefin_link_update(link_id: int):
+    try:
+        return jsonify(simplefin.update_link(link_id, request.get_json(silent=True) or {}))
+    except LookupError:
+        return jsonify(error="link not found"), 404
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
 
 
 @bp.delete("/simplefin")

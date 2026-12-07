@@ -49,3 +49,14 @@ def test_daily_checks_only_notifies_on_actionable_signal(app, monkeypatch, signa
     assert bool(sent) is expect_notify
     if sent:
         assert sent[0][0] == "Cash deployment trigger"
+
+
+def test_sync_minute_tolerates_bad_env(monkeypatch):
+    from services import scheduler
+
+    monkeypatch.setenv("SIMPLEFIN_SYNC_MINUTE", "soon")
+    assert 5 <= scheduler._sync_minute() <= 55
+    monkeypatch.setenv("SIMPLEFIN_SYNC_MINUTE", "75")
+    assert scheduler._sync_minute() == 59
+    monkeypatch.setenv("SIMPLEFIN_SYNC_MINUTE", "17")
+    assert scheduler._sync_minute() == 17

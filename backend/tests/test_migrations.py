@@ -65,3 +65,17 @@ def test_downgrade_roundtrip(url):
     left = set(inspect(create_engine(url)).get_table_names()) - {"alembic_version"}
     assert left == set()
     command.upgrade(cfg, "head")  # and back up again
+
+
+def test_upgrade_repairs_a_partially_applied_duplicates_revision(tmp_path):
+    """A DB that ran an early draft of a7c8d9e0f1b2 (no import_batch) is stamped past it; head must still add the column."""
+    url = f"sqlite:///{tmp_path / 'partial.db'}"
+    cfg = _cfg(url)
+    command.upgrade(cfg, "b9d0e1f2a3c4")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE spending_transaction DROP COLUMN import_batch")
+    assert "import_batch" not in {c["name"] for c in inspect(engine).get_columns("spending_transaction")}
+
+    command.upgrade(cfg, "head")
+    assert "import_batch" in {c["name"] for c in inspect(create_engine(url)).get_columns("spending_transaction")}

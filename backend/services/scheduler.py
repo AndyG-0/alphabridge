@@ -2,6 +2,8 @@
 
 import functools
 import logging
+import os
+import random
 from datetime import UTC, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -176,12 +178,30 @@ def net_worth_snapshot(app):
 
 @_tracked("simplefin_sync")
 def simplefin_sync(app):
-    """Daily balance pull when SimpleFIN is connected; a no-op otherwise."""
+    """Scheduled pull when SimpleFIN is connected; a no-op otherwise. Skips quietly when the request budget says wait
+    (a manual sync just ran, another instance on this database took the slot, or the bridge asked us to slow down)."""
     with app.app_context():
         from services import simplefin
 
-        if simplefin.status()["connected"]:
+        if not simplefin.status()["connected"]:
+            return
+        try:
             simplefin.sync()
+        except simplefin.RateLimited as e:
+            log.info("%s", e)
+
+
+def _sync_minute() -> int:
+    """SIMPLEFIN_SYNC_MINUTE (0-59) when set and valid, else a random minute so a typo never stops the scheduler."""
+    try:
+        return max(0, min(59, int(os.environ["SIMPLEFIN_SYNC_MINUTE"])))
+    except (KeyError, ValueError):
+        return random.randint(5, 55)  # noqa: S311 (scheduling, not security)
+
+
+def simplefin_hours(per_day: int, first_hour: int = 1) -> str:
+    """Evenly spaced UTC hours, e.g. 4/day -> "1,7,13,19"."""
+    return ",".join(str((first_hour + i * 24 // per_day) % 24) for i in range(per_day))
 
 
 @_tracked("backup")
@@ -201,7 +221,12 @@ def start_scheduler(app) -> BackgroundScheduler:
     sched.add_job(daily_checks, CronTrigger(hour=21, minute=30, day_of_week="mon-fri"), args=[app], id="daily_checks", replace_existing=True)
     sched.add_job(action_alerts, CronTrigger(hour=8, minute=0), args=[app], id="action_alerts", replace_existing=True)
     sched.add_job(net_worth_snapshot, CronTrigger(hour=22, minute=0), args=[app], id="net_worth_snapshot", replace_existing=True)
-    sched.add_job(simplefin_sync, CronTrigger(hour=12, minute=0), args=[app], id="simplefin_sync", replace_existing=True)
+    from services import simplefin
+
+    # SimpleFIN asks for a random minute rather than the top of the hour; a random one per process also spreads instances
+    minute = _sync_minute()
+    hours = simplefin_hours(simplefin.syncs_per_day())
+    sched.add_job(simplefin_sync, CronTrigger(hour=hours, minute=minute), args=[app], id="simplefin_sync", replace_existing=True)
     sched.add_job(backup, CronTrigger(hour=3, minute=0), args=[app], id="backup", replace_existing=True)
     sched.start()
     app.extensions["scheduler"] = sched

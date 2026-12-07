@@ -154,6 +154,12 @@ class Transaction(Base):
     category_source: Mapped[str] = mapped_column(String(20), default="")  # rule | file | user
     suggested_category: Mapped[str] = mapped_column(String(40), default="")
     tx_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    source: Mapped[str] = mapped_column(String(20), default="file")  # file | simplefin
+    import_batch: Mapped[str] = mapped_column(String(32), default="")
+    # cross-source duplicates (the same purchase from a CSV and from SimpleFIN): "auto" and "confirmed" rows are left out of
+    # spending, "suspect" rows are counted until the user decides, "distinct" means the user said they are two purchases
+    duplicate_of: Mapped[int | None] = mapped_column(ForeignKey("spending_transaction.id", ondelete="SET NULL"), nullable=True)
+    dup_state: Mapped[str] = mapped_column(String(12), default="", index=True)
 
 
 class CategoryRule(Base):
@@ -173,6 +179,34 @@ class SimpleFinConfig(Base):
     access_url_encrypted: Mapped[str] = mapped_column(Text, default="")
     last_sync: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_status: Mapped[str] = mapped_column(String(100), default="")
+    # request budget (SimpleFIN asks for <= 24 requests/day per token and disables tokens that keep exceeding it)
+    last_request: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    request_log: Mapped[list] = mapped_column(JSON, default=list)  # naive-UTC ISO times of requests in the last 24h
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    pause_reason: Mapped[str] = mapped_column(String(200), default="")
+    last_sync_by: Mapped[str] = mapped_column(String(80), default="")  # which instance ran it, when several share a database
+
+
+class ExternalAccountLink(Base):
+    """One account seen at an aggregator (SimpleFIN today) and what a sync does with it. mode: cash (the balance replaces the
+    linked account's holdings: banks), drift_check (holdings untouched; the aggregator total is compared with them: investment
+    and plan accounts), holdings (positions from the aggregator when it sends any, else drift_check), ignore."""
+
+    __tablename__ = "external_account_link"
+    __table_args__ = (UniqueConstraint("provider", "external_id", name="uq_external_account"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20), default="simplefin")
+    external_id: Mapped[str] = mapped_column(String(120))
+    label: Mapped[str] = mapped_column(String(200), default="")
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id", ondelete="SET NULL"), nullable=True)
+    mode: Mapped[str] = mapped_column(String(20), default="cash")
+    import_transactions: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_balance: Mapped[float | None] = mapped_column(Float, nullable=True)
+    balance_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # as reported by the aggregator
+    balance_changed: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # when a sync last saw the balance move
+    drift_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # (aggregator - holdings) / holdings, decimal
+    status: Mapped[str] = mapped_column(String(20), default="new")  # new | ok | stale | drift | skipped
+    message: Mapped[str] = mapped_column(String(300), default="")
 
 
 class ImportTemplate(Base):
@@ -577,6 +611,7 @@ SHARED_TABLES = {
     "spending_transaction",
     "category_rule",
     "simplefin_config",
+    "external_account_link",  # with its SimpleFIN connection; account_id is checked on every use
     "import_template",
     "research_report",
     "llm_config",

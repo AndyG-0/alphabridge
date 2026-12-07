@@ -29,6 +29,56 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
 
+export type SyncMode = 'cash' | 'drift_check' | 'holdings' | 'ignore'
+export interface SyncLink {
+  id: number
+  external_id: string
+  label: string
+  /** label plus whose the linked account is (set on Portfolio), and an id ending when another link still reads the same */
+  display_name: string
+  /** another link reads the same even with owners: set whose each account is on Portfolio */
+  ambiguous: boolean
+  account_id: number | null
+  account_name: string | null
+  account_owner: Owner | null
+  mode: SyncMode
+  import_transactions: boolean
+  last_balance: number | null
+  balance_date: string | null
+  balance_changed: string | null
+  drift_pct: number | null
+  status: 'new' | 'ok' | 'stale' | 'drift' | 'skipped'
+  message: string
+}
+export interface SyncStatus {
+  connected: boolean
+  last_sync: string | null
+  last_status: string
+  links: SyncLink[]
+  attention: number
+  thresholds: { stale_days: number; unchanged_days: number; drift_pct: number }
+  last_sync_by: string
+  instance: string
+  next_scheduled: string | null
+  budget: SyncBudget
+}
+export interface SyncBudget {
+  used_24h: number
+  limit_24h: number
+  bridge_limit_24h: number
+  min_interval_minutes: number
+  syncs_per_day: number
+  next_allowed: string | null
+  paused_until: string | null
+  pause_reason: string
+}
+export interface SyncResult {
+  rows: number
+  warnings: string[]
+  transactions: { added: number; duplicates: number }
+  attention: SyncLink[]
+}
+
 export interface SpendingActuals {
   measured_monthly_avg: number
   plan_monthly: number
@@ -37,8 +87,32 @@ export interface SpendingActuals {
   months_used: string[]
   by_category_monthly_avg: Record<string, number>
   uncategorized_count: number
+  possible_duplicates: number
+  hidden_duplicates: number
   lifestyle_creep: { flag: boolean; reason?: string; recent_avg: number | null; baseline_avg: number | null; change: number | null }
   note: string
+}
+export interface DupTx {
+  id: number
+  date: string
+  description: string
+  amount: number
+  account: string
+  source: 'file' | 'simplefin'
+}
+export interface DupPair {
+  id: number
+  state: 'auto' | 'suspect' | 'confirmed' | 'distinct'
+  reason: string
+  transaction: DupTx
+  original: DupTx | null
+}
+export interface SpendingDuplicates {
+  pairs: DupPair[]
+  suspect_count: number
+  suspect_spend: number
+  hidden_count: number
+  rules: { window_days: number; auto_window_days: number; auto_similarity: number }
 }
 export interface SpendingTx {
   id: number
@@ -1206,10 +1280,16 @@ export const api = {
   importSpending: (file: File) => {
     const fd = new FormData()
     fd.append('file', file)
-    return req<{ added: number; duplicates: number; uncategorized: number }>('/spending/import', { method: 'POST', body: fd })
+    return req<{ added: number; duplicates: number; cross_source_duplicates: { auto: number; suspect: number }; uncategorized: number }>('/spending/import', {
+      method: 'POST',
+      body: fd,
+    })
   },
   setSpendingCategory: (id: number, category: string, makeRule = false) =>
     req<{ ok: boolean }>(`/spending/transactions/${id}/category`, json('POST', { category, make_rule: makeRule })),
+  spendingDuplicates: () => req<SpendingDuplicates>('/spending/duplicates'),
+  resolveDuplicate: (id: number, action: 'merge' | 'keep') => req<DupPair>(`/spending/duplicates/${id}`, json('POST', { action })),
+  scanDuplicates: () => req<{ auto: number; suspect: number }>('/spending/duplicates/scan', json('POST')),
   suggestSpending: () => req<{ suggested: number }>('/spending/suggest', json('POST')),
   confirmSpending: (ids: number[]) => req<{ confirmed: number }>('/spending/confirm', json('POST', { ids })),
   applySpendingToPlan: () => req<unknown>('/spending/apply-to-plan', json('POST', { confirm: true })),
@@ -1226,6 +1306,12 @@ export const api = {
   },
   createShareLink: (days: number) => req<{ token: string; expires: string }>('/export/share', json('POST', { days })),
   runBackup: () => req<{ path: string }>('/export/backup', json('POST')),
+  syncStatus: () => req<SyncStatus>('/simplefin'),
+  syncConnect: (setup_token: string) => req<SyncStatus>('/simplefin/connect', json('POST', { setup_token })),
+  syncNow: () => req<SyncResult>('/simplefin/sync', json('POST')),
+  syncDisconnect: () => req<null>('/simplefin', json('DELETE')),
+  syncLink: (id: number, b: Partial<Pick<SyncLink, 'account_id' | 'mode' | 'import_transactions'>>) =>
+    req<SyncLink>(`/simplefin/links/${id}`, json('PATCH', b)),
   importExport: (data: unknown) => req<{ imported: Record<string, number> }>('/export/import', json('POST', { confirm: true, data })),
   importLog: () => req<ImportLogEntry[]>('/ingest/log'),
   undoImport: (id: number) => req<{ undone: number[] }>(`/ingest/${id}/undo`, json('POST')),
