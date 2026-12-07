@@ -32,7 +32,7 @@ def actuals():
 
 @bp.get("/spending/transactions")
 def list_transactions():
-    q = db.session().query(Transaction)
+    q = transactions.live(db.session().query(Transaction))
     if request.args.get("uncategorized") == "1":
         q = q.filter(Transaction.category == "")
     rows = q.order_by(Transaction.tx_date.desc(), Transaction.id.desc()).limit(min(request.args.get("limit", 100, type=int), 500)).all()
@@ -54,6 +54,26 @@ def import_file():
     if request.form.get("dry_run") == "1":
         return jsonify(preview=True, count=len(items), row_errors=errs, sample=[{**i, "tx_date": i["tx_date"].isoformat()} for i in items[:20]]), 200
     return jsonify({**transactions.import_rows(items), "row_errors": errs}), 201
+
+
+@bp.get("/spending/duplicates")
+def duplicates():
+    return jsonify(transactions.list_duplicates())
+
+
+@bp.post("/spending/duplicates/scan")
+def scan_duplicates():
+    return jsonify(transactions.find_duplicates())
+
+
+@bp.post("/spending/duplicates/<int:tid>")
+def resolve_duplicate(tid: int):
+    try:
+        return jsonify(transactions.resolve_duplicate(tid, str((request.get_json(silent=True) or {}).get("action", ""))))
+    except LookupError as e:
+        return jsonify(error=str(e)), 404
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
 
 
 @bp.post("/spending/transactions/<int:tid>/category")

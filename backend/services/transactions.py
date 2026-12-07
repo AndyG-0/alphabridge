@@ -8,8 +8,11 @@ import csv
 import hashlib
 import io
 import json
+import os
+import re
+import uuid
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -129,9 +132,12 @@ def import_rows(items: list[dict]) -> dict:
     urules = [(r.pattern.lower(), r.category) for r in s.query(CategoryRule)]
     seen: dict[tuple, int] = defaultdict(int)
     added = dup = 0
+    batch = uuid.uuid4().hex
+    new_dates: list[date] = []
     for t in items:
         k = (t["tx_date"], t["description"], round(t["amount"], 2), t["account_label"])
-        h = tx_hash(t, seen[k])
+        # aggregator rows carry a stable id, so a re-pull (or an edited description) never duplicates them
+        h = hashlib.sha256(f"ext|{t['ext_id']}".encode()).hexdigest() if t.get("ext_id") else tx_hash(t, seen[k])
         seen[k] += 1
         if s.query(Transaction.id).filter_by(tx_hash=h).first():
             dup += 1
@@ -146,11 +152,154 @@ def import_rows(items: list[dict]) -> dict:
                 category=cat,
                 category_source=src,
                 tx_hash=h,
+                source="simplefin" if t.get("ext_id") else "file",
+                import_batch=batch,
             )
         )
+        new_dates.append(t["tx_date"])
         added += 1
     s.commit()
-    return {"added": added, "duplicates": dup, "uncategorized": s.query(Transaction).filter(Transaction.category == "").count()}
+    found = find_duplicates(min(new_dates), max(new_dates)) if new_dates else {"auto": 0, "suspect": 0}
+    return {
+        "added": added,
+        "duplicates": dup,
+        "cross_source_duplicates": found,
+        "uncategorized": live(s.query(Transaction)).filter(Transaction.category == "").count(),
+    }
+
+
+# --- cross-source duplicates -------------------------------------------------------------------------------------------
+# The same purchase can arrive twice: once from a bank CSV and once from SimpleFIN (or from two different export formats).
+# Exact hashes can't catch it (dates, descriptions and account labels differ), so pairs are matched on the exact amount,
+# a short date window and description similarity. Only clear one-to-one matches are hidden automatically ("auto"); the
+# rest wait for the user ("suspect"). Nothing is deleted, so every decision can be reversed.
+
+HIDDEN = ("auto", "confirmed")
+DUP_WINDOW_DAYS = int(os.environ.get("DUPLICATE_WINDOW_DAYS", "3"))
+AUTO_WINDOW_DAYS = 2  # card transaction date vs posting date is usually 0-2 days apart
+AUTO_SIMILARITY = 0.5
+_NOISE = {"pos", "debit", "credit", "card", "purchase", "ach", "payment", "online", "recurring", "the", "and", "www", "com", "inc", "llc"}
+
+
+def live(q):
+    """Filter a Transaction query down to rows that count (not hidden as a duplicate)."""
+    return q.filter(Transaction.dup_state.notin_(HIDDEN))
+
+
+def _tokens(desc: str) -> set[str]:
+    return {w[:4] for w in re.findall(r"[a-z]{3,}", desc.lower()) if w not in _NOISE}
+
+
+def similarity(a: str, b: str) -> float:
+    """Share of the shorter description's words (4-letter prefixes, so 'mktpl' meets 'marketplace') found in the other."""
+    ta, tb = _tokens(a), _tokens(b)
+    return len(ta & tb) / min(len(ta), len(tb)) if ta and tb else 0.0
+
+
+def _could_match(a: Transaction, b: Transaction) -> bool:
+    if a.import_batch and a.import_batch == b.import_batch:
+        return False  # two rows in one file or one sync are two purchases
+    if a.source == b.source == "simplefin":
+        return False  # the bridge's transaction ids are authoritative
+    # an identical file row would have hashed the same, so the same text a few days apart is a repeat purchase
+    return not (a.source == b.source and a.description == b.description and a.account_label == b.account_label)
+
+
+def find_duplicates(start: date | None = None, end: date | None = None) -> dict:
+    """Scan [start - window, end + window] and mark newer rows that repeat an older one. Returns counts of new marks."""
+    s = db.session()
+    q = s.query(Transaction)
+    if start:
+        q = q.filter(Transaction.tx_date >= start - timedelta(days=DUP_WINDOW_DAYS))
+    if end:
+        q = q.filter(Transaction.tx_date <= end + timedelta(days=DUP_WINDOW_DAYS))
+    rows = q.order_by(Transaction.id).all()
+    taken = {t.duplicate_of for t in rows if t.dup_state and t.dup_state != "distinct"}  # originals already paired
+    by_amount: dict[float, list[Transaction]] = defaultdict(list)
+    for t in rows:
+        by_amount[round(t.amount, 2)].append(t)
+
+    def cands(t: Transaction, group: list[Transaction]) -> list[Transaction]:
+        return [o for o in group if o is not t and abs((o.tx_date - t.tx_date).days) <= DUP_WINDOW_DAYS and _could_match(t, o)]
+
+    out = {"auto": 0, "suspect": 0}
+    for t in rows:
+        if t.dup_state or t.id in taken:
+            continue
+        group = by_amount[round(t.amount, 2)]
+        older = [o for o in cands(t, group) if o.id < t.id and o.dup_state in ("", "distinct") and o.id not in taken]
+        if not older:
+            continue
+        best = max(older, key=lambda o: (similarity(t.description, o.description), -abs((o.tx_date - t.tx_date).days)))
+        sim, days = similarity(t.description, best.description), abs((best.tx_date - t.tx_date).days)
+        clear = (
+            t.source != best.source
+            and days <= AUTO_WINDOW_DAYS
+            and sim >= AUTO_SIMILARITY
+            and len(older) == 1
+            and [o.id for o in cands(best, group) if o.dup_state in ("", "distinct")] == [t.id]
+        )
+        t.duplicate_of, t.dup_state = best.id, "auto" if clear else "suspect"
+        if clear:
+            _keep_label(t, best)
+        taken.add(best.id)
+        out[t.dup_state] += 1
+    s.commit()
+    return out
+
+
+def _keep_label(copy: Transaction, original: Transaction) -> None:
+    """A category the user set on the hidden copy moves to the row that stays."""
+    if copy.category_source == "user" and original.category_source != "user":
+        original.category, original.category_source, original.suggested_category = copy.category, "user", ""
+
+
+def _pair(t: Transaction, o: Transaction | None) -> dict:
+    def tx(x: Transaction) -> dict:
+        return {"id": x.id, "date": x.tx_date.isoformat(), "description": x.description, "amount": x.amount, "account": x.account_label, "source": x.source}
+
+    reason = ""
+    if o is not None:
+        days = abs((o.tx_date - t.tx_date).days)
+        reason = f"same amount, {days} day(s) apart, descriptions {similarity(t.description, o.description):.0%} alike"
+    return {"id": t.id, "state": t.dup_state, "reason": reason, "transaction": tx(t), "original": tx(o) if o else None}
+
+
+def list_duplicates(states: tuple[str, ...] = ("suspect", "auto", "confirmed"), limit: int = 200) -> dict:
+    s = db.session()
+    rows = (
+        s.query(Transaction)
+        .filter(Transaction.dup_state.in_(states))
+        .order_by(Transaction.dup_state.desc(), Transaction.tx_date.desc())  # suspect first
+        .limit(limit)
+        .all()
+    )
+    pairs = [_pair(t, s.get(Transaction, t.duplicate_of) if t.duplicate_of else None) for t in rows]
+    suspects = [p for p in pairs if p["state"] == "suspect"]
+    return {
+        "pairs": pairs,
+        "suspect_count": s.query(Transaction).filter(Transaction.dup_state == "suspect").count(),
+        "suspect_spend": round(sum(-p["transaction"]["amount"] for p in suspects if p["transaction"]["amount"] < 0), 2),
+        "hidden_count": s.query(Transaction).filter(Transaction.dup_state.in_(HIDDEN)).count(),
+        "rules": {"window_days": DUP_WINDOW_DAYS, "auto_window_days": AUTO_WINDOW_DAYS, "auto_similarity": AUTO_SIMILARITY},
+    }
+
+
+def resolve_duplicate(tx_id: int, action: str) -> dict:
+    """`merge`: hide this row as a copy of its original. `keep`: they are two purchases; count both and stop suggesting it."""
+    if action not in ("merge", "keep"):
+        raise ValueError("action must be 'merge' or 'keep'")
+    s = db.session()
+    t = s.get(Transaction, tx_id)
+    if t is None or not t.dup_state:
+        raise LookupError("not a duplicate candidate")
+    if action == "merge" and t.duplicate_of is None:
+        raise ValueError("the original row no longer exists")
+    t.dup_state = "confirmed" if action == "merge" else "distinct"
+    if action == "merge" and (o := s.get(Transaction, t.duplicate_of)) is not None:
+        _keep_label(t, o)
+    s.commit()
+    return _pair(t, s.get(Transaction, t.duplicate_of) if t.duplicate_of else None)
 
 
 def set_category(tx_id: int, category: str, make_rule: bool = False) -> bool:
@@ -174,7 +323,7 @@ def recategorize_uncategorized() -> int:
     s = db.session()
     urules = [(r.pattern.lower(), r.category) for r in s.query(CategoryRule)]
     n = 0
-    for t in s.query(Transaction).filter(Transaction.category == ""):
+    for t in live(s.query(Transaction)).filter(Transaction.category == ""):
         cat, src = categorize(t.description, "", urules, t.amount)
         if cat:
             t.category, t.category_source = cat, src
@@ -197,7 +346,7 @@ def suggest_with_llm(limit: int = 40) -> int:
     from services import llm_router
 
     s = db.session()
-    todo = s.query(Transaction).filter(Transaction.category == "", Transaction.suggested_category == "").limit(limit).all()
+    todo = live(s.query(Transaction)).filter(Transaction.category == "", Transaction.suggested_category == "").limit(limit).all()
     if not todo:
         return 0
     cats = [c for c in categories() if c != "income"]
@@ -241,7 +390,8 @@ def actuals(profile, today: date | None = None, months: int = 12) -> dict:
     """Measured monthly spend over the most recent complete months vs the plan assumption, plus a lifestyle-creep flag."""
     today = today or date.today()
     cur = f"{today:%Y-%m}"
-    txns = db.session().query(Transaction).all()
+    s = db.session()
+    txns = live(s.query(Transaction)).all()  # rows hidden as duplicates never count
     by_month = {m: v for m, v in monthly_spend(txns).items() if m < cur}  # drop the partial current month
     keys = sorted(by_month)[-months:]
     totals = [sum(by_month[m].values()) for m in keys]
@@ -275,5 +425,8 @@ def actuals(profile, today: date | None = None, months: int = 12) -> dict:
         "monthly_totals": {m: round(t, 2) for m, t in zip(keys, totals, strict=True)},
         "lifestyle_creep": creep,
         "uncategorized_count": sum(1 for t in txns if not t.category),
-        "note": "Profile expenses exclude debt payments; transfers and income rows are excluded here. Review uncategorized rows before trusting the average.",
+        "possible_duplicates": s.query(Transaction).filter(Transaction.dup_state == "suspect").count(),
+        "hidden_duplicates": s.query(Transaction).filter(Transaction.dup_state.in_(HIDDEN)).count(),
+        "note": "Profile expenses exclude debt payments; transfers and income rows are excluded here. "
+        "Review uncategorized rows and possible duplicates before trusting the average.",
     }

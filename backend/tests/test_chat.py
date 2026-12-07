@@ -176,6 +176,7 @@ def test_every_read_route_family_has_a_chat_tool(client):
         "/api/planner/stress",
         "/api/rmd",
         "/api/spending/actuals",
+        "/api/spending/duplicates",
         "/api/onboarding",
         "/api/actions",
         "/api/charts/brackets",
@@ -209,6 +210,7 @@ def test_every_read_route_family_has_a_chat_tool(client):
         "/api/accounts/<int:aid>/menu",
         "/api/holdings/unmapped",
         "/api/settings/notifications",
+        "/api/simplefin",
     }
     excluded = {
         "/api/institutions",
@@ -217,7 +219,6 @@ def test_every_read_route_family_has_a_chat_tool(client):
         "/api/export/report.<fmt>",
         "/api/share/<token>/report.<fmt>",
         "/api/ingest/templates",
-        "/api/simplefin",
         "/api/spending/transactions",
         "/api/spending/rules",
         "/api/liabilities/help",

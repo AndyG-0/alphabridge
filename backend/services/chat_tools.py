@@ -42,6 +42,7 @@ from services import (
     rmd,
     roth,
     scenarios,
+    simplefin,
     spending,
     state_rules,
     tax_lots,
@@ -346,6 +347,12 @@ TOOLS = [
         _obj({"months": {"type": "integer"}}),
     ),
     (
+        "get_spending_duplicates",
+        "Transactions that look like the same purchase imported twice (e.g. a bank CSV and SimpleFIN): hidden automatic matches, "
+        "pairs waiting for the user to decide, and the matching rules.",
+        _obj({}),
+    ),
+    (
         "get_action_items",
         "The prioritized to-do feed (employer match, Roth conversion, rebalance, tax-loss harvest, stale statements, year-end checklist), "
         "each with a 0-100 priority, dollar impact and where to act. Set include_hidden to also see snoozed and done items.",
@@ -444,6 +451,12 @@ TOOLS = [
         "grade_401k_menu",
         "Grade an account's plan menu by expense ratio and suggest cheaper swaps (needs menu entries).",
         _obj({"account_id": {"type": "integer"}}, ["account_id"]),
+    ),
+    (
+        "get_sync_status",
+        "Automatic account sync (SimpleFIN): connection, last sync, and per account its link mode, balance date, "
+        "drift vs imported holdings, and whether it is stale or needs a fresh positions import.",
+        _obj({}),
     ),
 ]
 SCHEMAS = [{"type": "function", "function": {"name": n, "description": d, "parameters": p}} for n, d, p in TOOLS]
@@ -956,6 +969,7 @@ HANDLERS = {
     "get_plan_menu": _plan_menu,
     "get_ingestion_log": _ingest_log,
     "get_spending_actuals": lambda a: transactions.actuals(get_profile(), months=int(a.get("months") or 12)),
+    "get_spending_duplicates": lambda a: transactions.list_duplicates(),
     "get_data_gaps": lambda a: _gaps(),
     "get_action_items": lambda a: actions.feed(db.session(), get_profile(), include_hidden=bool(a.get("include_hidden"))),
     "get_chart_data": lambda a: (
@@ -989,6 +1003,7 @@ HANDLERS = {
     "get_tax_lot_report": lambda a: tax_lots.report(db.session(), get_profile()),
     "suggest_lot_sale": lambda a: _suggest_lot_sale(a),
     "grade_401k_menu": _menu,
+    "get_sync_status": lambda a: simplefin.status(),
 }
 
 

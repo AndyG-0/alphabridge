@@ -2,12 +2,14 @@ import { useRef, useState } from 'react'
 import { api } from '../api/client'
 import { Button, Card, Err } from '../components/ui'
 import { useAsync } from '../hooks'
+import DuplicatesReview from './DuplicatesReview'
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString()}`
 
 export default function SpendingCard() {
   const actuals = useAsync(api.spendingActuals, [])
   const pending = useAsync(api.spendingUncategorized, [])
+  const [dupKey, setDupKey] = useState(0)
   const [err, setErr] = useState<unknown>(null)
   const [msg, setMsg] = useState('')
   const file = useRef<HTMLInputElement>(null)
@@ -15,6 +17,7 @@ export default function SpendingCard() {
   const reloadAll = () => {
     actuals.reload()
     pending.reload()
+    setDupKey((k) => k + 1)
   }
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setErr(null)
@@ -51,6 +54,13 @@ export default function SpendingCard() {
       ) : (
         <p className="text-sm text-slate-500">Import a bank or budget-app CSV (Chase, Monarch, Mint, YNAB) to compare real spending with your plan.</p>
       )}
+      <DuplicatesReview
+        key={dupKey}
+        onChange={() => {
+          actuals.reload()
+          pending.reload()
+        }}
+      />
       {tx.length > 0 && (
         <div className="mt-3 text-sm">
           <p className="font-medium">{tx.length} uncategorized</p>
@@ -84,7 +94,9 @@ export default function SpendingCard() {
           type="file"
           accept=".csv"
           hidden
-          onChange={(e) => e.target.files?.[0] && act(async () => api.importSpending(e.target.files![0]), 'Imported')}
+          onChange={(e) =>
+            e.target.files?.[0] && act(async () => api.importSpending(e.target.files![0]), 'Imported (duplicates from other sources are checked automatically)')
+          }
         />
         <Button variant="ghost" onClick={() => file.current?.click()}>
           Import transactions
