@@ -11,6 +11,9 @@ transactions. Each SimpleFIN account gets an ExternalAccountLink that says what 
   four digits; otherwise it waits for one to be picked (or created) in Settings. Card transactions are imported as spending.
 * ignore.
 
+Transactions: cash and liability links import theirs as spending. Investment links (drift_check, holdings) turn theirs into
+performance cash flows (services/investment_flows.py): contributions and withdrawals count, trades and dividends do not.
+
 Freshness: a balance-date older than SIMPLEFIN_STALE_DAYS, or an investment balance that has not moved in
 SIMPLEFIN_UNCHANGED_DAYS, marks the link stale. Bridges are known to keep returning the last balance with a fresh date
 while a login waits for re-authentication, so the second check catches what the first can't.
@@ -37,7 +40,7 @@ from sqlalchemy import update
 
 import db
 from models import Account, ExternalAccountLink, Holding, Liability, SimpleFinConfig, UserProfile
-from services import ingestion, liability_ingest, transactions
+from services import ingestion, investment_flows, liability_ingest, transactions
 from services.crypto import decrypt, encrypt
 from services.ingestion import ParsedRow, ParseResult, money
 
@@ -656,6 +659,7 @@ def sync() -> dict:
         _pause(cfg, f"SimpleFIN warned about its request limit: {quota}")
     tx_items: list[dict] = []
     attention: list[ExternalAccountLink] = []
+    inv_items: list[dict] = []
     debts_changed = False
 
     accounts = [a for a in payload.get("accounts") or [] if str(a.get("id", ""))]
@@ -758,6 +762,8 @@ def sync() -> dict:
             link.status, link.message = _drift(s, link, bal)
             if mode == "holdings":
                 link.message = "SimpleFIN sent no positions; compared totals instead. " + link.message
+        if mode != "cash" and link.import_transactions and link.account_id:  # investment activity: contributions and withdrawals become performance cash flows
+            inv_items += [it | {"account_id": link.account_id} for it in _tx_items(a, label)]
         if stale:
             link.status, link.message = "stale", stale
         if link.status in ("stale", "drift") and before != link.status:
@@ -768,6 +774,7 @@ def sync() -> dict:
     if debts_changed:
         ingestion.snapshot_net_worth(s)  # one row per day, so this only refreshes what apply_parse may have recorded
     tx = transactions.import_rows(tx_items) if tx_items else {"added": 0, "duplicates": 0}
+    flows = investment_flows.record(s, inv_items) if inv_items else {"added": 0}  # after bank rows, so transfers find their other leg
     cfg.last_sync, cfg.last_sync_by = _now(), instance_name()
     flagged = sum(1 for x in links.values() if x.status in ("stale", "drift"))
     cfg.last_status = f"ok: {len(links)} accounts" + (f", {flagged} need attention" if flagged else "")
@@ -779,5 +786,6 @@ def sync() -> dict:
         "warnings": res.warnings,
         "money_check": money(sum(r.market_value for r in res.rows)),
         "transactions": {"added": tx["added"], "duplicates": tx["duplicates"]},
+        "cash_flows": flows,
         "attention": [link_dict(x, s) for x in links.values() if x.status in ("stale", "drift")],
     }

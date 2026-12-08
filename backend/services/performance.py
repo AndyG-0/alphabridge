@@ -191,12 +191,13 @@ def report(s, profile, closes_fn, fundamentals_fn, today: date | None = None, as
     series = networth.history(s)
     points = invested_points(series)
     holdings = s.query(Holding).all()
-    flows = [(f.on, f.amount) for f in s.query(CashFlow).order_by(CashFlow.on)]
+    rows = s.query(CashFlow).filter(CashFlow.source != "ignored").order_by(CashFlow.on).all()
+    flows = [(f.on, f.amount) for f in rows]
     flow_mode = "recorded" if flows else "none"
     if not flows and assume_contributions and len(points) >= 2 and profile.monthly_contribution:
         flows, flow_mode = month_end_flows(points[0][0], points[-1][0], profile.monthly_contribution), "assumed_monthly_contribution"
 
-    out: dict = {"points": len(points), "flow_mode": flow_mode, "flows": len(flows)}
+    out: dict = {"points": len(points), "flow_mode": flow_mode, "flows": len(flows), "flows_synced": sum(f.source == "simplefin" for f in rows)}
     notes = []
     if len(points) < 2:
         out["returns"] = None

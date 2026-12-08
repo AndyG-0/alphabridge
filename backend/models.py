@@ -259,6 +259,10 @@ class CashFlow(Base):
     on: Mapped[date] = mapped_column(Date)
     amount: Mapped[float] = mapped_column(Float)
     note: Mapped[str] = mapped_column(String(200), default="")
+    # manual | simplefin | ignored (a synced flow the user removed: kept so the next sync does not bring it back)
+    source: Mapped[str] = mapped_column(String(20), default="manual")
+    ext_id: Mapped[str | None] = mapped_column(String(160), unique=True, nullable=True)  # sf:<account>:<transaction>
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id", ondelete="SET NULL"), nullable=True)
 
 
 class Scenario(Base):

@@ -114,6 +114,12 @@ export default function PerformanceCard() {
         <button onClick={add} disabled={!on || !Number(amount)} className="rounded bg-sky-600 text-white px-3 py-1 disabled:opacity-40">
           Record cash flow
         </button>
+        {d.flows > 0 && (
+          <span className="text-xs text-slate-400">
+            {d.flows} cash flow{d.flows === 1 ? '' : 's'} recorded
+            {d.flows_synced > 0 ? ` (${d.flows_synced} from SimpleFIN contributions and withdrawals)` : ''}
+          </span>
+        )}
         {d.flow_mode === 'none' && (
           <label className="flex items-center gap-1 text-xs text-slate-400">
             <input type="checkbox" checked={assume} onChange={(e) => setAssume(e.target.checked)} /> assume monthly contribution

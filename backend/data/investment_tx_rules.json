@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "verified": false,
+  "source_url": "https://www.simplefin.org/protocol.html#transaction",
+  "notes": [
+    "Classifies SimpleFIN transactions of investment and plan accounts (links in drift_check or holdings mode) for performance cash flows.",
+    "Patterns are case-insensitive regular expressions over the transaction description, tried in this order: internal, contribution, distribution, transfer. The first hit wins; no hit means the row is ignored and counted as unclassified.",
+    "internal: activity inside the account (trades, income, fees) that is market return, never a flow.",
+    "contribution and distribution: money crossing the portfolio boundary (payroll deferrals, employer match, withdrawals).",
+    "transfer: a flow unless a linked bank account shows the opposite amount within match_window_days (money moving between two of your own accounts).",
+    "Wording follows Fidelity, Schwab, Vanguard and plan recordkeeper activity labels as they appear in aggregator feeds; check new institutions' wording."
+  ],
+  "internal": [
+    "\\b(you )?(bought|sold)\\b", "\\bbuy\\b", "\\bsell\\b", "dividend", "reinvest", "interest", "capital gain", "\\bcap gain",
+    "\\bfee\\b", "\\bfees\\b", "expense", "exchange", "realized", "change in market value", "\\bsweep\\b", "core position",
+    "redemption payable", "return of capital", "foreign tax", "adjustment", "rebalanc"
+  ],
+  "contribution": [
+    "contribution", "payroll", "deferral", "employer match", "\\bmatch\\b", "salary reduction", "\\bsrp\\b", "after.?tax", "catch.?up",
+    "rollover in", "roll.?over (from|in)", "loan repayment"
+  ],
+  "distribution": [
+    "distribution", "withdrawal", "\\bwithdraw", "loan (issued|disbursement)", "rollover out", "roll.?over to", "rmd", "check paid"
+  ],
+  "transfer": [
+    "transfer", "transferred", "\\bach\\b", "\\beft\\b", "electronic funds", "deposit", "wire", "journal", "moneyline", "bill ?pay"
+  ],
+  "match_window_days": 3,
+  "manual_match_window_days": 3
+}

@@ -114,7 +114,7 @@ function LinkRow({
         </label>
         <label className="flex items-center gap-2 self-end text-xs text-slate-400">
           <input type="checkbox" checked={link.import_transactions} onChange={(e) => onSave({ import_transactions: e.target.checked })} />
-          Import transactions (cash and card accounts)
+          Import transactions
         </label>
       </div>
     </li>
