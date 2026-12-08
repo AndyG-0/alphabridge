@@ -255,26 +255,55 @@ def mark(s: Session, profile: UserProfile, key: str, status: str, days: int = 7,
     return row
 
 
+def _mark_notified(s: Session, profile: UserProfile, state: dict[str, ActionItem], it: dict[str, Any]) -> None:
+    row = state.get(it["key"])
+    if row is None:
+        row = ActionItem(user_id=profile.id, key=it["key"], kind=it["kind"])
+        s.add(row)
+    row.notified_at = datetime.now(UTC).replace(tzinfo=None)
+
+
 def notify_new(s: Session, profile: UserProfile, today: date | None = None, *, items: list[dict] | None = None) -> list[str]:
-    """Send one notification per high-priority (or notify_kinds) open action not announced before. Returns the keys sent."""
+    """Announce open actions not announced before: one notification per high-priority action, and one digest for the
+    rest of the notify_kinds (stale accounts), so twelve stale accounts are one message, not twelve. Returns the keys sent."""
     from services import notifier
 
     sent: list[str] = []
     state = _state(s, profile)
+    cfg = rules()
+    digest: list[dict[str, Any]] = []
     for it in feed(s, profile, today, items=items)["items"]:
         row = state.get(it["key"])
-        urgent = it["priority"] >= rules()["notify_priority"] or it["kind"] in rules().get("notify_kinds", [])
-        if not urgent or (row and row.notified_at):
+        if row and row.notified_at:
+            continue
+        if it["priority"] < cfg["notify_priority"]:
+            if it["kind"] in cfg.get("notify_kinds", []):
+                digest.append(it)
             continue
         try:
             notifier.notify(it["title"], it["detail"], "warn", [("Priority", f"{it['priority']:.0f}/100"), ("Where", it["where"])])
         except RuntimeError as e:
             log.warning("action notify failed: %s", e)
             return sent  # no channel configured or all failed: leave notified_at unset so we retry tomorrow
-        if row is None:
-            row = ActionItem(user_id=profile.id, key=it["key"], kind=it["kind"])
-            s.add(row)
-        row.notified_at = datetime.now(UTC).replace(tzinfo=None)
+        _mark_notified(s, profile, state, it)
         s.commit()
         sent.append(it["key"])
+    if digest:
+        shown = digest[:20]  # Discord embeds take at most 25 fields
+        more = f" (and {len(digest) - len(shown)} more)" if len(digest) > len(shown) else ""
+        try:
+            notifier.notify(
+                f"{len(digest)} account{'s need' if len(digest) > 1 else ' needs'} a fresh export",
+                "These are updated from file imports and are past their refresh cadence. Download fresh exports and drop them on "
+                f"the Portfolio page, or link the accounts to SimpleFIN in Settings{more}.",
+                "info",
+                [(it["title"].removeprefix("Refresh "), it["detail"].split(",")[0]) for it in shown],
+            )
+        except RuntimeError as e:
+            log.warning("action digest notify failed: %s", e)
+            return sent
+        for it in digest:
+            _mark_notified(s, profile, state, it)
+            sent.append(it["key"])
+        s.commit()
     return sent

@@ -141,17 +141,21 @@ def test_route_and_report(client):
     assert body["accounts"][0]["account_class"] == "brokerage"
 
 
-def test_stale_reminder_ignores_priority(app, monkeypatch):
+def test_stale_reminders_go_out_as_one_digest(app, monkeypatch):
     from routes._helpers import get_profile
     from services import notifier
 
     s = db.session()
     _account(s, "Old brokerage")
+    _account(s, "Old IRA")
     s.commit()
     sent = []
-    monkeypatch.setattr(notifier, "notify", lambda *a, **k: sent.append(a[0]) or "discord")
+    monkeypatch.setattr(notifier, "notify", lambda *a, **k: sent.append(a) or "discord")
     items = actions.stale_statement_items(s, TODAY)
-    assert items[0]["priority"] < actions.rules()["notify_priority"]
-    assert actions.notify_new(s, get_profile(), TODAY, items=items) == [items[0]["key"]]
+    assert all(i["priority"] < actions.rules()["notify_priority"] for i in items)
+    assert sorted(actions.notify_new(s, get_profile(), TODAY, items=items)) == sorted(i["key"] for i in items)
     assert actions.notify_new(s, get_profile(), TODAY, items=items) == []  # once per key (one a month)
-    assert sent == ["Refresh Old brokerage"]
+    ((title, _detail, _kind, fields),) = sent
+    assert title == "2 accounts need a fresh export"
+    assert sorted(f[0] for f in fields) == ["Old IRA", "Old brokerage"]
+    assert fields[0][1] == "The last import was 91 days ago"
