@@ -163,7 +163,7 @@ def parse_image(data: bytes, llm_structured=None) -> DebtParse:
     return debts_from_text(doc.text, llm_structured, doc.images or None)
 
 
-def _last4(name: str) -> str | None:
+def last4(name: str) -> str | None:
     m = re.search(r"(\d{4})\D*$", name)
     return m.group(1) if m else None
 
@@ -172,10 +172,10 @@ def _match(existing: list[Liability], d: ParsedDebt) -> Liability | None:
     for x in existing:
         if x.name.strip().lower() == d.name.strip().lower():
             return x
-    last4 = _last4(d.name)
-    if last4:
+    tail = last4(d.name)
+    if tail:
         for x in existing:
-            if x.kind == d.kind and _last4(x.name) == last4:
+            if x.kind == d.kind and last4(x.name) == tail:
                 return x
     return None
 

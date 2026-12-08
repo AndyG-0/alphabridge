@@ -41,7 +41,9 @@ def test_connect_sync_and_status(client):
     r = client.post("/api/simplefin/sync")
     assert r.status_code == 200
     body = r.get_json()
-    assert len(body["row_errors"]) == 2 and body["money_check"] == 1200.5
+    assert len(body["row_errors"]) == 1 and body["money_check"] == 1200.5  # the euro account; the card waits for a debt
+    card = client.get("/api/simplefin").get_json()["links"][0]
+    assert (card["label"].endswith("Card"), card["mode"], card["status"]) == (True, "liability", "skipped")
     with client.application.app_context():
         h = db.session().query(Holding).all()
         assert [(x.symbol, x.market_value) for x in h] == [("SF-111111", 1200.5)]

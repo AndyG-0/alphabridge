@@ -9,23 +9,28 @@ const MODES: { id: SyncMode; label: string }[] = [
   { id: 'cash', label: 'Cash balance (banks)' },
   { id: 'drift_check', label: 'Compare with holdings' },
   { id: 'holdings', label: 'Positions if sent' },
+  { id: 'liability', label: 'Debt (card, loan)' },
   { id: 'ignore', label: 'Ignore' },
 ]
 const TONE = { ok: 'green', stale: 'amber', drift: 'amber', skipped: 'slate', new: 'slate' } as const
 const SELECT = 'mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-2 py-1 text-sm'
 
 type AccountChoice = { id: number; name: string; owner: Owner }
+type DebtChoice = { id: number; name: string }
+type LinkPatch = Parameters<typeof api.syncLink>[1]
 
 function LinkRow({
   link,
   accounts,
+  debts,
   owners,
   onSave,
 }: {
   link: SyncLink
   accounts: AccountChoice[]
+  debts: DebtChoice[]
   owners: Record<Owner, string>
-  onSave: (b: Partial<SyncLink>) => void
+  onSave: (b: LinkPatch) => void
 }) {
   return (
     <li className="rounded-xl border border-slate-800 p-3">
@@ -49,29 +54,49 @@ function LinkRow({
       )}
       <p className="text-xs text-slate-500">Balance date {link.balance_date ? new Date(link.balance_date + 'Z').toLocaleDateString() : '—'}</p>
       <div className="mt-2 grid gap-2 sm:grid-cols-3">
-        <label className="text-xs text-slate-400">
-          Account
-          <select
-            aria-label={`Account for ${link.display_name}`}
-            className={SELECT}
-            value={link.account_id ?? ''}
-            onChange={(e) => onSave({ account_id: e.target.value ? Number(e.target.value) : null })}
-          >
-            <option value="">{link.mode === 'cash' ? 'Match by name / create' : 'Not linked'}</option>
-            {(['SELF', 'SPOUSE', 'JOINT'] as Owner[]).map((o) => {
-              const mine = accounts.filter((a) => a.owner === o)
-              return mine.length ? (
-                <optgroup key={o} label={owners[o]}>
-                  {mine.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({owners[o]})
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null
-            })}
-          </select>
-        </label>
+        {link.mode === 'liability' ? (
+          <label className="text-xs text-slate-400">
+            Debt
+            <select
+              aria-label={`Debt for ${link.display_name}`}
+              className={SELECT}
+              value={link.liability_id ?? ''}
+              onChange={(e) => onSave({ liability_id: e.target.value === 'new' ? 'new' : e.target.value ? Number(e.target.value) : null })}
+            >
+              <option value="">Not linked</option>
+              <option value="new">Create from this balance</option>
+              {debts.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label className="text-xs text-slate-400">
+            Account
+            <select
+              aria-label={`Account for ${link.display_name}`}
+              className={SELECT}
+              value={link.account_id ?? ''}
+              onChange={(e) => onSave({ account_id: e.target.value ? Number(e.target.value) : null })}
+            >
+              <option value="">{link.mode === 'cash' ? 'Match by name / create' : 'Not linked'}</option>
+              {(['SELF', 'SPOUSE', 'JOINT'] as Owner[]).map((o) => {
+                const mine = accounts.filter((a) => a.owner === o)
+                return mine.length ? (
+                  <optgroup key={o} label={owners[o]}>
+                    {mine.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({owners[o]})
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null
+              })}
+            </select>
+          </label>
+        )}
         <label className="text-xs text-slate-400">
           Sync as
           <select
@@ -89,7 +114,7 @@ function LinkRow({
         </label>
         <label className="flex items-center gap-2 self-end text-xs text-slate-400">
           <input type="checkbox" checked={link.import_transactions} onChange={(e) => onSave({ import_transactions: e.target.checked })} />
-          Import transactions (cash accounts)
+          Import transactions (cash and card accounts)
         </label>
       </div>
     </li>
@@ -127,6 +152,7 @@ export default function SyncCard() {
   const st = useAsync(api.syncStatus)
   const portfolio = useAsync(api.portfolio)
   const profile = useAsync(api.profile)
+  const liabilities = useAsync(api.liabilities)
   const [token, setToken] = useState('')
   const [err, setErr] = useState<unknown>(null)
   const [msg, setMsg] = useState('')
@@ -138,6 +164,7 @@ export default function SyncCard() {
     try {
       setMsg((await fn()) || '')
       st.reload()
+      liabilities.reload()
     } catch (e) {
       setErr(e)
     } finally {
@@ -213,15 +240,23 @@ export default function SyncCard() {
       {s && s.links.length > 0 && (
         <ul className="mt-3 space-y-2">
           {s.links.map((l) => (
-            <LinkRow key={l.id} link={l} accounts={accounts} owners={owners} onSave={(b) => act(async () => void (await api.syncLink(l.id, b)))} />
+            <LinkRow
+              key={l.id}
+              link={l}
+              accounts={accounts}
+              debts={(liabilities.data ?? []).map((d) => ({ id: d.id, name: d.name }))}
+              owners={owners}
+              onSave={(b) => act(async () => void (await api.syncLink(l.id, b)))}
+            />
           ))}
         </ul>
       )}
       {s && (
         <p className="mt-2 text-xs text-slate-500">
           Investment and 401(k) accounts default to “Compare with holdings”: positions still come from your file imports, and you are alerted when SimpleFIN’s
-          total drifts more than {pct(s.thresholds.drift_pct, 0)} from them. A balance older than {s.thresholds.stale_days} days, or an investment balance
-          frozen for {s.thresholds.unchanged_days} days, is flagged stale (usually a login waiting for re-authentication).
+          total drifts more than {pct(s.thresholds.drift_pct, 0)} from them. Cards and loans sync as debts: the amount owed keeps the matching debt on the Plan
+          page current, and its rate and payment stay as you entered them. A balance older than {s.thresholds.stale_days} days, or an investment balance frozen
+          for {s.thresholds.unchanged_days} days, is flagged stale (usually a login waiting for re-authentication).
         </p>
       )}
     </Card>

@@ -6,12 +6,15 @@ transactions. Each SimpleFIN account gets an ExternalAccountLink that says what 
 * drift_check: holdings are left alone; the SimpleFIN total is compared with them and a drift past SIMPLEFIN_DRIFT_PCT is
   flagged (investment and plan accounts, whose positions come from file imports).
 * holdings: positions from the bridge when it sends any (not part of the protocol spec, so best effort), else drift_check.
+* liability: the amount owed (a negative balance) replaces the linked Liability's balance (cards, loans, mortgages); APR and
+  payment stay as entered. A new account with a negative balance starts in this mode, matched to a Liability by name or last
+  four digits; otherwise it waits for one to be picked (or created) in Settings. Card transactions are imported as spending.
 * ignore.
 
 Freshness: a balance-date older than SIMPLEFIN_STALE_DAYS, or an investment balance that has not moved in
 SIMPLEFIN_UNCHANGED_DAYS, marks the link stale. Bridges are known to keep returning the last balance with a fresh date
 while a login waits for re-authentication, so the second check catches what the first can't.
-Negative balances (cards, loans) are skipped because debts live under Liabilities.
+A negative balance on a cash, drift_check or holdings link is skipped (debts are not holdings).
 
 Request budget: SimpleFIN Bridge is built for daily updates and asks clients to stay at or under 24 requests a day per
 token; past a warning level it disables the token. Every GET /accounts is recorded in SimpleFinConfig, refused when this
@@ -33,8 +36,8 @@ import requests
 from sqlalchemy import update
 
 import db
-from models import Account, ExternalAccountLink, Holding, SimpleFinConfig, UserProfile
-from services import ingestion, transactions
+from models import Account, ExternalAccountLink, Holding, Liability, SimpleFinConfig, UserProfile
+from services import ingestion, liability_ingest, transactions
 from services.crypto import decrypt, encrypt
 from services.ingestion import ParsedRow, ParseResult, money
 
@@ -42,7 +45,7 @@ log = logging.getLogger("alphabridge.simplefin")
 
 TIMEOUT = 20
 PROVIDER = "simplefin"
-MODES = ("cash", "drift_check", "holdings", "ignore")
+MODES = ("cash", "drift_check", "holdings", "liability", "ignore")
 TX_LOOKBACK_DAYS = 30  # first sync
 TX_OVERLAP_DAYS = 7  # later syncs re-read this much so late-posting transactions are not missed
 _INVESTMENT_WORDS = re.compile(r"401|403|457|ira|roth|hsa|brokerage|invest|retire|pension|netbenefits|individual|joint wros|trust", re.I)
@@ -314,6 +317,7 @@ def _all_links(s) -> list[ExternalAccountLink]:
 def link_dict(link: ExternalAccountLink, s=None, names: dict[int, str] | None = None) -> dict:
     s = s or db.session()
     acct = s.get(Account, link.account_id) if link.account_id else None
+    liab = s.get(Liability, link.liability_id) if link.liability_id else None
     names = names if names is not None else display_names(_all_links(s), s)
     return {
         "id": link.id,
@@ -325,6 +329,8 @@ def link_dict(link: ExternalAccountLink, s=None, names: dict[int, str] | None = 
         "account_id": acct.id if acct else None,
         "account_name": acct.name if acct else None,
         "account_owner": acct.owner if acct else None,
+        "liability_id": liab.id if liab else None,
+        "liability_name": liab.name if liab else None,
         "mode": link.mode,
         "import_transactions": link.import_transactions,
         "last_balance": link.last_balance,
@@ -366,12 +372,29 @@ def update_link(link_id: int, body: dict) -> dict:
             raise ValueError(f"mode must be one of {', '.join(MODES)}")
         changed |= link.mode != body["mode"]
         link.mode = body["mode"]
+        if link.mode == "liability":
+            link.account_id = None  # a debt never feeds an account's holdings or freshness
+        else:
+            link.liability_id = None
     if "account_id" in body:
         aid = body["account_id"]
         if aid is not None and (isinstance(aid, bool) or not isinstance(aid, int) or s.get(Account, aid) is None):
             raise ValueError("account_id does not name an account")
         changed |= link.account_id != aid
         link.account_id = aid
+    if "liability_id" in body:
+        lid = body["liability_id"]
+        if lid == "new":  # one click from Settings: a debt named after the link; set its rate and payment on the Plan page
+            debt = Liability(name=link.label[:120], kind=liability_ingest.guess_kind(link.label), balance=_owed(link.last_balance))
+            s.add(debt)
+            s.flush()
+            lid = debt.id
+        elif lid is not None and (isinstance(lid, bool) or not isinstance(lid, int) or s.get(Liability, lid) is None):
+            raise ValueError("liability_id does not name a debt")
+        changed |= link.liability_id != lid
+        link.liability_id = lid
+        if lid is not None:
+            link.mode, link.account_id = "liability", None
     if "import_transactions" in body:
         link.import_transactions = bool(body["import_transactions"])
     if changed:
@@ -458,8 +481,30 @@ def _guess_mode(label: str) -> str:
     return "drift_check" if _INVESTMENT_WORDS.search(label) else "cash"
 
 
-def _new_link(s, ext_id: str, label: str, shared: bool = False) -> ExternalAccountLink:
+def _owed(bal: float | None) -> float:
+    """SimpleFIN reports what is owed on a card or loan as a negative balance; a credit (overpayment) owes nothing."""
+    return round(max(-(bal or 0.0), 0.0), 2)
+
+
+def _match_liability(s, label: str) -> Liability | None:
+    debts = s.query(Liability).all()
+    name = label.strip().lower()
+    if hit := next((x for x in debts if x.name.strip().lower() == name), None):
+        return hit
+    last4 = liability_ingest.last4(label)
+    hits = [x for x in debts if last4 and liability_ingest.last4(x.name) == last4] if last4 else []
+    return hits[0] if len(hits) == 1 else None
+
+
+def _new_link(s, ext_id: str, label: str, shared: bool = False, debt: bool = False) -> ExternalAccountLink:
     link = ExternalAccountLink(provider=PROVIDER, external_id=ext_id, label=label, mode=_guess_mode(label), import_transactions=True, status="new", message="")
+    if debt:
+        link.mode = "liability"
+        if (x := _match_liability(s, label)) is not None:
+            link.liability_id = x.id
+        s.add(link)
+        s.flush()
+        return link
     acct = None
     if not shared:  # two SimpleFIN accounts with one name (often spouses' plans) must never be matched to the same account
         try:
@@ -611,17 +656,25 @@ def sync() -> dict:
         _pause(cfg, f"SimpleFIN warned about its request limit: {quota}")
     tx_items: list[dict] = []
     attention: list[ExternalAccountLink] = []
+    debts_changed = False
 
     accounts = [a for a in payload.get("accounts") or [] if str(a.get("id", ""))]
     labels = {x.external_id: x.label for x in links.values()} | {str(a["id"]): _label(a, conns)[:200] for a in accounts}
     shared = {lb for lb, n in Counter(labels.values()).items() if n > 1}
     for a in accounts:
         ext_id = str(a["id"])
-        link = links.get(ext_id) or _new_link(s, ext_id, labels[ext_id], labels[ext_id] in shared)
+        link = links.get(ext_id) or _new_link(s, ext_id, labels[ext_id], labels[ext_id] in shared, (_num(a.get("balance")) or 0) < 0)
         links[ext_id] = link
         link.label = labels[ext_id]
         if link.account_id and s.get(Account, link.account_id) is None:
             link.account_id = None  # the account was deleted
+        if link.liability_id and s.get(Liability, link.liability_id) is None:
+            link.liability_id = None  # the debt was deleted
+        if link.mode == "cash" and not link.account_id and (_num(a.get("balance")) or 0) < 0:
+            # a debt synced before liability mode existed: it was skipped every time and never fed an account
+            link.mode = "liability"
+            if (x := _match_liability(s, link.label)) is not None:
+                link.liability_id = x.id
     s.flush()
     names = display_names(list(links.values()), s)
     res.warnings += _split_merged(s, list(links.values()), names)
@@ -639,6 +692,24 @@ def sync() -> dict:
         if a.get("currency", "USD") != "USD":
             res.row_errors.append({"line": 0, "symbol": ext_id[-4:], "level": "error", "error": f"{label}: {a['currency']} not converted; skipped"})
             link.status, link.message = "skipped", f"{a['currency']} accounts are not converted."
+            continue
+        if link.mode == "liability":
+            stale = _freshness(link, bal, _epoch(a.get("balance-date")), now)
+            debt = s.get(Liability, link.liability_id) if link.liability_id else None
+            if debt is None:
+                link.status, link.message = "skipped", "Pick the debt this balance belongs to (or create one) to keep it current."
+            else:
+                owed = _owed(bal)
+                debts_changed |= abs(debt.balance - owed) >= 0.005
+                debt.balance = owed
+                link.drift_pct = None
+                link.status, link.message = "ok", f"Balance owed applied to {debt.name}."
+                if link.import_transactions:
+                    tx_items += _tx_items(a, label)
+            if stale and debt is not None:
+                link.status, link.message = "stale", stale
+            if link.status == "stale" and before != link.status:
+                attention.append(link)
             continue
         if bal < 0:
             res.row_errors.append(
@@ -694,6 +765,8 @@ def sync() -> dict:
 
     s.flush()
     out = ingestion.apply_parse(res, "simplefin", None, None) if res.rows else {"rows": 0, "accounts": [], "unchanged": []}
+    if debts_changed:
+        ingestion.snapshot_net_worth(s)  # one row per day, so this only refreshes what apply_parse may have recorded
     tx = transactions.import_rows(tx_items) if tx_items else {"added": 0, "duplicates": 0}
     cfg.last_sync, cfg.last_sync_by = _now(), instance_name()
     flagged = sum(1 for x in links.values() if x.status in ("stale", "drift"))

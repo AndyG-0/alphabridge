@@ -29,7 +29,7 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
 
-export type SyncMode = 'cash' | 'drift_check' | 'holdings' | 'ignore'
+export type SyncMode = 'cash' | 'drift_check' | 'holdings' | 'liability' | 'ignore'
 export interface SyncLink {
   id: number
   external_id: string
@@ -41,6 +41,9 @@ export interface SyncLink {
   account_id: number | null
   account_name: string | null
   account_owner: Owner | null
+  /** mode liability: the debt whose balance the amount owed replaces */
+  liability_id: number | null
+  liability_name: string | null
   mode: SyncMode
   import_transactions: boolean
   last_balance: number | null
@@ -1336,7 +1339,8 @@ export const api = {
   syncConnect: (setup_token: string) => req<SyncStatus>('/simplefin/connect', json('POST', { setup_token })),
   syncNow: () => req<SyncResult>('/simplefin/sync', json('POST')),
   syncDisconnect: () => req<null>('/simplefin', json('DELETE')),
-  syncLink: (id: number, b: Partial<Pick<SyncLink, 'account_id' | 'mode' | 'import_transactions'>>) =>
+  /** liability_id 'new' creates a debt named after the link from its balance owed */
+  syncLink: (id: number, b: Partial<Pick<SyncLink, 'account_id' | 'mode' | 'import_transactions'> & { liability_id: number | null | 'new' }>) =>
     req<SyncLink>(`/simplefin/links/${id}`, json('PATCH', b)),
   importExport: (data: unknown) => req<{ imported: Record<string, number> }>('/export/import', json('POST', { confirm: true, data })),
   importLog: () => req<ImportLogEntry[]>('/ingest/log'),

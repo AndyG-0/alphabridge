@@ -66,7 +66,7 @@ def _feeds_balance(link: ExternalAccountLink) -> bool:
 
 
 def _pick_link(links: list[ExternalAccountLink]) -> ExternalAccountLink | None:
-    usable = [x for x in links if x.mode != "ignore" and x.status not in ("new", "skipped")]
+    usable = [x for x in links if x.mode not in ("ignore", "liability") and x.status not in ("new", "skipped")]
     return max(usable, key=lambda x: (x.balance_date is not None, x.balance_date or 0)) if usable else None
 
 

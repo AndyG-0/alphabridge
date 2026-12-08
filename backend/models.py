@@ -190,7 +190,8 @@ class SimpleFinConfig(Base):
 class ExternalAccountLink(Base):
     """One account seen at an aggregator (SimpleFIN today) and what a sync does with it. mode: cash (the balance replaces the
     linked account's holdings: banks), drift_check (holdings untouched; the aggregator total is compared with them: investment
-    and plan accounts), holdings (positions from the aggregator when it sends any, else drift_check), ignore."""
+    and plan accounts), holdings (positions from the aggregator when it sends any, else drift_check), liability (the amount
+    owed replaces liability_id's balance: cards, loans, mortgages), ignore."""
 
     __tablename__ = "external_account_link"
     __table_args__ = (UniqueConstraint("provider", "external_id", name="uq_external_account"),)
@@ -199,6 +200,7 @@ class ExternalAccountLink(Base):
     external_id: Mapped[str] = mapped_column(String(120))
     label: Mapped[str] = mapped_column(String(200), default="")
     account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id", ondelete="SET NULL"), nullable=True)
+    liability_id: Mapped[int | None] = mapped_column(ForeignKey("liability.id", ondelete="SET NULL"), nullable=True)  # mode liability
     mode: Mapped[str] = mapped_column(String(20), default="cash")
     import_transactions: Mapped[bool] = mapped_column(Boolean, default=True)
     last_balance: Mapped[float | None] = mapped_column(Float, nullable=True)
