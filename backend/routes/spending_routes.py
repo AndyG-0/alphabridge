@@ -6,7 +6,7 @@ import db
 from models import CategoryRule, Transaction
 from routes._helpers import get_profile
 from security import safe_filename, validate_upload
-from services import transactions
+from services import recurring, transactions
 from services.llm_router import LLMNotConfigured
 
 bp = Blueprint("spending", __name__, url_prefix="/api")
@@ -28,6 +28,11 @@ def _tx(t: Transaction) -> dict:
 @bp.get("/spending/actuals")
 def actuals():
     return jsonify(transactions.actuals(get_profile(), months=request.args.get("months", 12, type=int)))
+
+
+@bp.get("/spending/recurring")
+def recurring_report():
+    return jsonify(recurring.report(get_profile()))
 
 
 @bp.get("/spending/transactions")

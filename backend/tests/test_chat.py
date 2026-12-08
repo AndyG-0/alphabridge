@@ -207,6 +207,7 @@ def test_every_read_route_family_has_a_chat_tool(client):
         "/api/tax-lots/list",
         "/api/tax-lots/sell",
         "/api/cashflows",
+        "/api/spending/recurring",
         "/api/accounts/<int:aid>/menu",
         "/api/holdings/unmapped",
         "/api/settings/notifications",

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "source_url": null,
+  "retrieved_on": "2026-12-07",
+  "verified": false,
+  "notes": [
+    "Project-chosen thresholds for detecting recurring charges and income in imported transactions (services/recurring.py); not regulation.",
+    "cadences: [min_days, max_days, per_year] for the median gap between charges from one payee.",
+    "amount_cv_max: coefficient of variation (stdev / mean) of the amounts; utility-style bills in loose_categories may vary more.",
+    "A payee counts once it has min_occurrences charges (annual ones need fewer). New: first seen within new_days. A price increase: the current price run (trailing charges within price_increase of the latest) is above the median of the earlier charges by both price_increase.pct and price_increase.min_dollars, and started within new_days; typical_amount is the median of the current run.",
+    "A recurring item is late after its next expected date plus max(grace_days, grace_fraction x cadence), and ended after ended_after_cycles cadences without a charge.",
+    "lookback_days spans two years so an annual charge is seen twice.",
+    "Savings: income rows (category income, or a recurring deposit) minus spending over the last savings_months full months."
+  ],
+  "lookback_days": 760,
+  "cadences": {
+    "weekly": [6, 8, 52],
+    "biweekly": [13, 15, 26],
+    "semimonthly": [15, 16, 24],
+    "monthly": [27, 33, 12],
+    "quarterly": [85, 95, 4],
+    "annual": [355, 375, 1]
+  },
+  "min_occurrences": 3,
+  "min_occurrences_annual": 2,
+  "on_cadence_share": 0.6,
+  "amount_cv_max": 0.15,
+  "loose_categories": ["housing", "income"],
+  "loose_cv_max": 0.35,
+  "new_days": 100,
+  "price_increase": {"pct": 0.10, "min_dollars": 2.0},
+  "grace_days": 5,
+  "grace_fraction": 0.25,
+  "ended_after_cycles": 2.5,
+  "savings_months": 3,
+  "noise_words": ["pos", "debit", "credit", "card", "purchase", "ach", "recurring", "payment", "pmt", "online", "web", "id", "ppd", "co", "inc", "llc", "the", "www", "com", "sq", "tst", "paypal", "checkcard", "ending", "des", "indn"]
+}

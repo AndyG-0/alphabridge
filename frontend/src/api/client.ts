@@ -120,6 +120,43 @@ export interface SpendingActuals {
   lifestyle_creep: { flag: boolean; reason?: string; recent_avg: number | null; baseline_avg: number | null; change: number | null }
   note: string
 }
+export interface RecurringItem {
+  payee: string
+  description: string
+  account: string
+  category: string
+  kind: 'charge' | 'income'
+  cadence: string
+  interval_days: number
+  count: number
+  typical_amount: number
+  last_amount: number
+  previous_typical: number
+  changed_on: string
+  first_date: string
+  last_date: string
+  next_expected: string
+  days_overdue: number
+  annualized: number
+  monthly: number
+  status: 'active' | 'late' | 'ended'
+  flags: { new: boolean; price_increase: boolean; missed_income: boolean }
+}
+export interface RecurringReport {
+  items: RecurringItem[]
+  totals: { charges_monthly: number; charges_annual: number; income_monthly: number; count_charges: number; count_income: number }
+  flags: { new: string[]; price_increase: string[]; missed_income: string[] }
+  savings: {
+    months: string[]
+    income_monthly_avg: number
+    spend_monthly_avg: number
+    saved_monthly_avg: number
+    savings_rate: number | null
+    plan_monthly_contribution: number
+    note: string
+  }
+  transactions_considered: number
+}
 export interface DupTx {
   id: number
   date: string
@@ -1306,6 +1343,7 @@ export const api = {
     return req<IngestResult>('/ingest', { method: 'POST', body: fd })
   },
   spendingActuals: () => req<SpendingActuals>('/spending/actuals'),
+  spendingRecurring: () => req<RecurringReport>('/spending/recurring'),
   spendingUncategorized: () => req<{ categories: string[]; transactions: SpendingTx[] }>('/spending/transactions?uncategorized=1'),
   importSpending: (file: File) => {
     const fd = new FormData()
