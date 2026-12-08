@@ -62,6 +62,31 @@ export interface SyncStatus {
   next_scheduled: string | null
   budget: SyncBudget
 }
+export type FreshnessStatus = 'fresh' | 'due' | 'stale' | 'reconnect' | 'drift' | 'manual'
+export interface AccountFreshness {
+  account_id: number
+  account_name: string
+  owner: Owner
+  institution: string
+  account_class: 'cash' | 'brokerage' | 'plan'
+  cadence_days: number
+  value: number
+  source: 'simplefin' | 'file+simplefin' | 'file' | 'pdf' | 'manual'
+  status: FreshnessStatus
+  reason: string
+  as_of: string | null
+  age_days: number | null
+  positions_as_of: string | null
+  drift_pct: number | null
+  link_id: number | null
+  login_url: string | null
+  export_steps: string[]
+}
+export interface FreshnessReport {
+  accounts: AccountFreshness[]
+  counts: Partial<Record<FreshnessStatus, number>>
+  attention: number
+}
 export interface SyncBudget {
   used_24h: number
   limit_24h: number
@@ -1307,6 +1332,7 @@ export const api = {
   createShareLink: (days: number) => req<{ token: string; expires: string }>('/export/share', json('POST', { days })),
   runBackup: () => req<{ path: string }>('/export/backup', json('POST')),
   syncStatus: () => req<SyncStatus>('/simplefin'),
+  freshness: () => req<FreshnessReport>('/portfolio/freshness'),
   syncConnect: (setup_token: string) => req<SyncStatus>('/simplefin/connect', json('POST', { setup_token })),
   syncNow: () => req<SyncResult>('/simplefin/sync', json('POST')),
   syncDisconnect: () => req<null>('/simplefin', json('DELETE')),

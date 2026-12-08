@@ -12,7 +12,21 @@ from models import Account, AllowedPlanMenu, Asset, CashFlow, Holding, ImportTem
 from routes._helpers import get_profile
 from schemas import AccountIn, ConfirmedIngest, PlanMenuItemIn, ProfileIn, ProxyMapIn
 from security import safe_filename, validate_upload
-from services import corporate_actions, doc_reader, ingestion, institutions, market_data, networth, performance, rebalance, risk, simplefin, tax_lots, xray
+from services import (
+    corporate_actions,
+    doc_reader,
+    freshness,
+    ingestion,
+    institutions,
+    market_data,
+    networth,
+    performance,
+    rebalance,
+    risk,
+    simplefin,
+    tax_lots,
+    xray,
+)
 from services.importers import ibkr, mapper, ofx
 
 bp = Blueprint("portfolio", __name__, url_prefix="/api")
@@ -348,6 +362,11 @@ def _names_match(result, acct: Account, owner: str | None = None) -> bool:
     if owner and acct.owner != owner:
         return False
     return bool(result.rows) and all(r.account_name == acct.name for r in result.rows)
+
+
+@bp.get("/portfolio/freshness")
+def portfolio_freshness():
+    return jsonify(freshness.report(db.session()))
 
 
 @bp.get("/portfolio/xray")

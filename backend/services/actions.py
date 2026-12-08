@@ -14,8 +14,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from models import Account, ActionItem, IngestionLog, UserProfile
-from services import rebalance, tax_lots
+from models import Account, ActionItem, UserProfile
+from services import freshness, rebalance, tax_lots
 from services import rmd as rmd_svc
 from services import savings as sav_svc
 
@@ -121,27 +121,47 @@ def harvest_items(lots: dict[str, Any], today: date) -> list[dict[str, Any]]:
 
 
 def stale_statement_items(s: Session, today: date) -> list[dict[str, Any]]:
-    limit = int(rules()["stale_statement_days"])
+    """Accounts whose numbers need attention, by source (services/freshness.py): a file import past its nudge age, a
+    SimpleFIN login that needs re-authentication, or imported positions that SimpleFIN says no longer add up. Accounts
+    SimpleFIN keeps current (or confirms within its drift limit) raise nothing."""
     out = []
-    for a in s.query(Account).all():
-        if not any(h.market_value > 0 for h in a.holdings):
+    reconnect_url = freshness.rules().get("reconnect_url", "")
+    for r in freshness.account_freshness(s, today):
+        if r["status"] not in freshness.NUDGE or r["value"] <= 0:
             continue
-        last = (
-            s.query(IngestionLog)
-            .filter(IngestionLog.account_id == a.id, IngestionLog.status == "OK", IngestionLog.undone_at.is_(None))
-            .order_by(IngestionLog.created_at.desc())
-            .first()
-        )
-        if last is None:
-            continue  # never imported (manual or synced accounts): nothing to be stale against
-        age = (today - last.created_at.date()).days
-        if age > limit:
+        name, age = r["account_name"], r["age_days"] or 0
+        if r["status"] == "reconnect":
+            out.append(
+                _item(
+                    "reconnect",
+                    f"reconnect:{r['account_id']}:{today:%Y-%m}",
+                    f"Reconnect {name} at SimpleFIN Bridge",
+                    f"{r['reason']} Sign in at {reconnect_url} and re-authenticate the {r['institution']} connection; the next sync picks it up.",
+                    _score("reconnect", 0, min(age / 28, 0.5)),  # stays under notify_priority: the sync already alerted
+                    "/settings",
+                )
+            )
+        elif r["status"] == "drift":
+            pct = r["drift_pct"] or 0.0
+            out.append(
+                _item(
+                    "drift",
+                    f"drift:{r['account_id']}:{today:%Y-%m}",
+                    f"Re-import positions for {name} ({pct:+.1%} vs SimpleFIN)",
+                    f"{r['reason']} Download a fresh positions export from {r['institution']} and drop it on the Portfolio page.",
+                    _score("drift", abs(pct) * r["value"], min(abs(pct) / 0.1, 1.0)),
+                    "/portfolio",
+                )
+            )
+        else:
+            where = f" from {r['login_url']}" if r["login_url"] else ""
             out.append(
                 _item(
                     "stale",
-                    f"stale:{a.id}:{today:%Y-%m}",
-                    f"Refresh {a.name}",
-                    f"The last import was {age} days ago, so balances and drift may be out of date. Download a fresh export and drop it on the Portfolio page.",
+                    f"stale:{r['account_id']}:{today:%Y-%m}",
+                    f"Refresh {name}",
+                    f"The last import was {age} days ago, so balances and drift may be out of date. Download a fresh export{where} "
+                    "and drop it on the Portfolio page, or link the account to SimpleFIN in Settings.",
                     _score("stale", 0, min(age / 90, 1.0)),
                     "/portfolio",
                 )
@@ -236,14 +256,15 @@ def mark(s: Session, profile: UserProfile, key: str, status: str, days: int = 7,
 
 
 def notify_new(s: Session, profile: UserProfile, today: date | None = None, *, items: list[dict] | None = None) -> list[str]:
-    """Send one notification per high-priority open action that has not been announced before. Returns the keys sent."""
+    """Send one notification per high-priority (or notify_kinds) open action not announced before. Returns the keys sent."""
     from services import notifier
 
     sent: list[str] = []
     state = _state(s, profile)
     for it in feed(s, profile, today, items=items)["items"]:
         row = state.get(it["key"])
-        if it["priority"] < rules()["notify_priority"] or (row and row.notified_at):
+        urgent = it["priority"] >= rules()["notify_priority"] or it["kind"] in rules().get("notify_kinds", [])
+        if not urgent or (row and row.notified_at):
             continue
         try:
             notifier.notify(it["title"], it["detail"], "warn", [("Priority", f"{it['priority']:.0f}/100"), ("Where", it["where"])])

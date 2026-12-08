@@ -213,10 +213,25 @@ Tax and threshold data: `backend/data/tax_tables/<year>.json` with `source_url` 
   - *Touch:* `backend/services/simplefin.py`, `backend/models.py` (+ migration), `frontend/src/pages/SyncCard.tsx`
   - *Depends:* D1, D4
 
-- [ ] **D8 Data freshness and nudges** — every account says how old it is.
+- [x] **D8 Data freshness and nudges** — every account says how old it is. (Done: `services/freshness.py` gives every Account a source (`simplefin`, `file+simplefin`, `file`, `pdf`, `manual`), as-of date, age, cadence (`data/freshness_rules.json`: cash 7, brokerage 7, plan 30 days) and status. SimpleFIN-fed accounts (link mode cash, or holdings with positions) are fresh by the link's balance-date and become `reconnect` when the link is stale or the balance-date is older than `SIMPLEFIN_STALE_DAYS`. Imported positions that a drift_check link confirms within the drift limit count as fresh; a drift becomes `drift`. Otherwise the newest live import decides: `due` past the cadence, `stale` past `nudge_after_days` (35). `actions.stale_statement_items` now runs on this, so synced or SimpleFIN-confirmed accounts no longer get "Refresh" actions. That also fixes the unchanged savings balance, which `apply_parse` doesn't log again and so looked stale. New action kinds `reconnect` (goes to Settings) and `drift` (re-import positions), with priorities in `action_rules.json` (`stale_statement_days` removed). `notify_kinds` sends one stale reminder per account per month through the existing `action_alerts` job; reconnect and drift stay under the alert threshold because the sync already alerts on them. `GET /api/portfolio/freshness`, `get_data_freshness` chat tool, a `FreshnessBadge` on each Portfolio account and a Data freshness card on Command Center when something needs attention. Left: pensions (their own table) and physical assets aren't covered; ignored links and disconnected SimpleFIN fall back to the import age; SnapTrade sources wait for D10.)
   - *Acceptance:* per-account last updated + source (SimpleFIN/CSV/PDF/SnapTrade) and age on Command Center and Portfolio; scheduler reminder (Discord/SMTP) when an account is older than its cadence (default 30 days plans/pension, 7 days brokerage) with the `login_url` and export steps from `institutions.py`; chat tool.
   - *Touch:* `backend/services/networth.py` or new `freshness.py`, `backend/services/scheduler.py`, frontend Dashboard/Portfolio
   - *Depends:* D7
+
+- [ ] **D12 SimpleFIN debts into Liabilities** — card, loan and mortgage balances kept current.
+  - *Acceptance:* link mode `liability` (default for negative balances) mapped to a `Liability` row; each sync sets its balance from SimpleFIN; never creates an Account; card transactions still feed spending; staleness as for cash; Settings picker; migration.
+  - *Touch:* `backend/services/simplefin.py`, `backend/models.py` (+ migration), `frontend/src/pages/SyncCard.tsx`
+  - *Depends:* D7
+
+- [ ] **D13 Automatic cash flows from SimpleFIN** — performance without hand-entered contributions.
+  - *Acceptance:* investment-account transactions classified (contribution, transfer in or out, distribution vs buy, sell, dividend, fee) by rules in a data file; external ones become `CashFlow` rows (source, ext_id dedupe, account) used by TWR/MWR; no double counting against manual flows; Performance card shows synced flows.
+  - *Touch:* `backend/services/simplefin.py`, `backend/models.py` (+ migration), `backend/services/performance.py`, `frontend/src/pages/PerformanceCard.tsx`
+  - *Depends:* D7, I2
+
+- [ ] **D14 Recurring charges and income** — subscriptions, bills and paychecks from synced transactions.
+  - *Acceptance:* deterministic detection (payee normalization, cadence bands, amount stability) over live transactions; next expected date and annualized cost; flags for new subscriptions, price increases and a missed paycheck; measured savings rate vs plan; route, chat tool, Spending card section, actions.
+  - *Touch:* new `backend/services/recurring.py`, `data/recurring_rules.json`, `frontend/src/pages/SpendingCard.tsx`
+  - *Depends:* D4, D7
 
 - [ ] **D9 Watched drop folder** — "download, done".
   - *Acceptance:* `INGEST_WATCH_DIR` (mounted volume) polled by the scheduler; content-hash dedupe; normal parse + `validate_parse`; applied automatically only when checks pass and the account match is unambiguous, otherwise queued as a pending preview on Portfolio; files moved to `processed/` or `failed/`; compose volume documented.

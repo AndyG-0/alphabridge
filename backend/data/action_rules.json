@@ -3,7 +3,8 @@
   "source_url": "https://www.irs.gov/retirement-plans/plan-participant-employee/retirement-topics-contributions",
   "notes": "Thresholds are product choices (when an action is worth surfacing), not tax law. The year-end checklist deadlines are statutory: Dec 31 for 401(k) deferrals, Roth conversions, RMDs and loss harvesting; the April tax-filing deadline for prior-year IRA/HSA contributions.",
   "notify_priority": 70,
-  "stale_statement_days": 35,
+  "notify_kinds": ["stale"],
+  "notify_kinds_note": "Kinds announced once per key whatever their priority: a stale file-fed account gets one reminder a month (the key carries the month). Reconnect and drift are announced by the SimpleFIN sync when they start.",
   "harvest_min_savings": 100,
   "roth_lead_years": 1,
   "rebalance_min_drift": 0.0,
@@ -13,6 +14,8 @@
     "rebalance": 50,
     "harvest": 55,
     "stale": 45,
+    "reconnect": 55,
+    "drift": 50,
     "year_end": 40
   },
   "year_end": {

@@ -13,6 +13,7 @@ import {
 } from '../api/client'
 import { Badge, Button, Card, Err, Input, usd } from '../components/ui'
 import { useAsync } from '../hooks'
+import { FreshnessBadge } from '../components/Freshness'
 import ImportHistoryCard from './ImportHistoryCard'
 import SpendingCard from './SpendingCard'
 import PerformanceCard from './PerformanceCard'
@@ -349,6 +350,7 @@ export default function PortfolioDropzone() {
   const un = useAsync(api.unmapped)
   const ea = useAsync(api.earlyAccess, [pf.data])
   const pens = useAsync(api.pensions)
+  const fresh = useAsync(api.freshness, [pf.data])
   const prof = useAsync(api.profile)
   const spouse = spouseName(prof.data)
   const OWNERS = ownerLabels(prof.data)
@@ -679,6 +681,10 @@ export default function PortfolioDropzone() {
                     ))}
                   </select>
                   <Badge tone="green">{usd(a.total)}</Badge>
+                  {(() => {
+                    const f = fresh.data?.accounts.find((x) => x.account_id === a.id)
+                    return f ? <FreshnessBadge f={f} /> : null
+                  })()}
                   {a.tax_bucket === 'PRE_TAX_401K' &&
                     (() => {
                       const x = ea.data?.accounts.find((e) => e.id === a.id)

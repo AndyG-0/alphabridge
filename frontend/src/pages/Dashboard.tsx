@@ -5,6 +5,7 @@ import { api, type Owner } from '../api/client'
 import ActionFeed from '../components/ActionFeed'
 import CashFlowSankey from '../components/charts/CashFlowSankey'
 import CompletenessMeter from '../components/CompletenessMeter'
+import { FreshnessList } from '../components/Freshness'
 import { Badge, Bar, Card, Err, Hint, pct, usd } from '../components/ui'
 import { useAsync } from '../hooks'
 import CashPlanCard from './CashPlanCard'
@@ -22,6 +23,7 @@ export default function Dashboard() {
   const prof = useAsync(api.profile)
   const ob = useAsync(api.onboarding)
   const flow = useAsync(api.chartCashflow)
+  const fresh = useAsync(api.freshness)
   const spouse = prof.data?.spouse_age ? prof.data.spouse_name || 'Spouse' : undefined
   const ownerLabel: Record<Owner, string> = { SELF: 'Yours', SPOUSE: spouse ? `${spouse}'s` : "Spouse's", JOINT: 'Joint' }
   const byOwner = pf.data?.by_owner
@@ -42,6 +44,11 @@ export default function Dashboard() {
       <Card title="Next actions" className="md:col-span-2">
         <ActionFeed limit={5} />
       </Card>
+      {fresh.data && fresh.data.attention > 0 && (
+        <Card title="Data freshness" className="md:col-span-2">
+          <FreshnessList report={fresh.data} />
+        </Card>
+      )}
       <Card title="Net worth & barbell split" className="md:col-span-2">
         <Err error={pf.error} />
         <div className="flex flex-wrap items-center gap-6">
