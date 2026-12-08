@@ -224,10 +224,11 @@ Tax and threshold data: `backend/data/tax_tables/<year>.json` with `source_url` 
   - *Depends:* D7
   - *Done:* mode `liability` + `ExternalAccountLink.liability_id` (migration `d3e4f5a6b7c8`); new negative-balance accounts, and old cash links skipped for a negative balance, move to it and match a debt by name or last four digits; owed = −balance (a credit owes 0); APR/payment untouched; "Create from this balance" in Settings; net-worth snapshot refreshed. *Left:* nothing.
 
-- [ ] **D13 Automatic cash flows from SimpleFIN** — performance without hand-entered contributions.
+- [x] **D13 Automatic cash flows from SimpleFIN** — performance without hand-entered contributions.
   - *Acceptance:* investment-account transactions classified (contribution, transfer in or out, distribution vs buy, sell, dividend, fee) by rules in a data file; external ones become `CashFlow` rows (source, ext_id dedupe, account) used by TWR/MWR; no double counting against manual flows; Performance card shows synced flows.
   - *Touch:* `backend/services/simplefin.py`, `backend/models.py` (+ migration), `backend/services/performance.py`, `frontend/src/pages/PerformanceCard.tsx`
   - *Depends:* D7, I2
+  - *Done:* `services/investment_flows.py` + `data/investment_tx_rules.json` (unverified patterns, source URL); investment links (drift_check/holdings, linked, import on) turn contributions/distributions into `CashFlow` (`source`, unique `ext_id`, `account_id`; migration `e4f5a6b7c8d9`); trades/dividends/fees and transfers with a visible other leg (same account, or a bank transaction within 3 days) are internal; a hand-entered flow within 3 days with the same amount wins; deleting a synced flow keeps it as `ignored`; Performance card counts synced flows. *Left:* bank deposits and spending are not flows, although bank cash is inside the performance boundary (returns still include paychecks parked in checking).
 
 - [ ] **D14 Recurring charges and income** — subscriptions, bills and paychecks from synced transactions.
   - *Acceptance:* deterministic detection (payee normalization, cadence bands, amount stability) over live transactions; next expected date and annualized cost; flags for new subscriptions, price increases and a missed paycheck; measured savings rate vs plan; route, chat tool, Spending card section, actions.

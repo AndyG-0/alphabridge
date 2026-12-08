@@ -947,11 +947,13 @@ const updateAccount = (a: Account, patch: Partial<Pick<Account, 'name' | 'instit
 
 export type PerfPeriod = { start: string; end: string; return: number }
 export type BenchmarkRow = { name: string; return: number | null; excess: number | null }
-export type CashFlowRow = { id: number; on: string; amount: number; note: string }
+export type CashFlowRow = { id: number; on: string; amount: number; note: string; source: 'manual' | 'simplefin'; account_id: number | null }
 export type Performance = {
   points: number
   flow_mode: 'recorded' | 'none' | 'assumed_monthly_contribution'
   flows: number
+  /** flows recorded from SimpleFIN investment-account transactions (contributions, withdrawals) */
+  flows_synced: number
   notes: string[]
   returns: {
     twr: { total: number | null; annualized: number | null; days: number; periods: PerfPeriod[] }

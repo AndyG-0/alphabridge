@@ -479,12 +479,12 @@ class CashFlowIn(BaseModel):
 
 
 def flow_dict(f: CashFlow) -> dict:
-    return {"id": f.id, "on": f.on.isoformat(), "amount": f.amount, "note": f.note}
+    return {"id": f.id, "on": f.on.isoformat(), "amount": f.amount, "note": f.note, "source": f.source, "account_id": f.account_id}
 
 
 @bp.get("/cashflows")
 def cashflows_list():
-    return jsonify([flow_dict(f) for f in db.session().query(CashFlow).order_by(CashFlow.on)])
+    return jsonify([flow_dict(f) for f in db.session().query(CashFlow).filter(CashFlow.source != "ignored").order_by(CashFlow.on)])
 
 
 @bp.post("/cashflows")
@@ -501,9 +501,12 @@ def cashflows_add():
 def cashflows_delete(fid):
     s = db.session()
     f = s.get(CashFlow, fid)
-    if f is None:
+    if f is None or f.source == "ignored":
         return jsonify({"error": "not found"}), 404
-    s.delete(f)
+    if f.ext_id:
+        f.source = "ignored"  # keep the ext_id so the next sync does not add it back
+    else:
+        s.delete(f)
     s.commit()
     return "", 204
 

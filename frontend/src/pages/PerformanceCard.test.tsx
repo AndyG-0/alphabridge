@@ -8,6 +8,7 @@ const base = {
   points: 0,
   flow_mode: 'none',
   flows: 0,
+  flows_synced: 0,
   notes: ['Performance needs at least two net-worth snapshots on different days.'],
   returns: null,
   fees: {
@@ -41,6 +42,9 @@ describe('PerformanceCard', () => {
         HttpResponse.json({
           ...base,
           points: 3,
+          flow_mode: 'recorded',
+          flows: 3,
+          flows_synced: 2,
           notes: [],
           returns: {
             twr: { total: 0.26, annualized: null, days: 59, periods: [] },
@@ -58,5 +62,6 @@ describe('PerformanceCard', () => {
     expect(await screen.findByText('26.0%')).toBeInTheDocument()
     expect(screen.getByText('31.0%')).toBeInTheDocument()
     expect(screen.getByText(/excess 21.0%/)).toBeInTheDocument()
+    expect(screen.getByText(/3 cash flows recorded \(2 from SimpleFIN/)).toBeInTheDocument()
   })
 })
