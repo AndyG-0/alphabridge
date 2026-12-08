@@ -38,6 +38,7 @@ from services import (
     performance,
     planner,
     rebalance,
+    recurring,
     research_watch,
     risk,
     rmd,
@@ -346,6 +347,13 @@ TOOLS = [
         "get_spending_actuals",
         "Measured monthly spending from imported transactions vs the plan assumption: average, by category, lifestyle-creep flag, uncategorized count.",
         _obj({"months": {"type": "integer"}}),
+    ),
+    (
+        "get_recurring",
+        "Recurring charges (subscriptions, bills) and income (paychecks) detected from transactions: cadence, typical amount, next "
+        "expected date, annualized cost, status, flags for new subscriptions, price increases and a late paycheck, and the measured "
+        "savings rate over the last full months.",
+        _obj({}),
     ),
     (
         "get_spending_duplicates",
@@ -977,6 +985,7 @@ HANDLERS = {
     "get_ingestion_log": _ingest_log,
     "get_spending_actuals": lambda a: transactions.actuals(get_profile(), months=int(a.get("months") or 12)),
     "get_spending_duplicates": lambda a: transactions.list_duplicates(),
+    "get_recurring": lambda a: recurring.report(get_profile()),
     "get_data_gaps": lambda a: _gaps(),
     "get_action_items": lambda a: actions.feed(db.session(), get_profile(), include_hidden=bool(a.get("include_hidden"))),
     "get_chart_data": lambda a: (

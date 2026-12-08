@@ -40,4 +40,67 @@ describe('SpendingCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Use measured spend in plan' }))
     expect(applied).toBe(1)
   })
+
+  it('lists recurring charges and income with their flags and the savings rate', async () => {
+    const item = (o: object) => ({
+      description: 'X',
+      account: 'Chk',
+      category: '',
+      interval_days: 30,
+      count: 4,
+      typical_amount: 10,
+      last_amount: 10,
+      previous_typical: 10,
+      changed_on: '2026-08-01',
+      first_date: '2026-08-01',
+      last_date: '2026-11-01',
+      next_expected: '2026-12-01',
+      days_overdue: 0,
+      annualized: 120,
+      monthly: 10,
+      status: 'active',
+      kind: 'charge',
+      cadence: 'monthly',
+      flags: { new: false, price_increase: false, missed_income: false },
+      ...o,
+    })
+    server.use(
+      http.get('*/api/spending/actuals', () => HttpResponse.json({ ...actuals, months_used: [] })),
+      http.get('*/api/spending/transactions', () => HttpResponse.json({ categories: [], transactions: [] })),
+      http.get('*/api/spending/recurring', () =>
+        HttpResponse.json({
+          items: [
+            item({ payee: 'streamco', last_amount: 13, previous_typical: 10, flags: { new: false, price_increase: true, missed_income: false } }),
+            item({
+              payee: 'acme payroll',
+              kind: 'income',
+              cadence: 'biweekly',
+              status: 'late',
+              days_overdue: 9,
+              flags: { new: false, price_increase: false, missed_income: true },
+            }),
+            item({ payee: 'old gym', status: 'ended' }),
+          ],
+          totals: { charges_monthly: 13, charges_annual: 156, income_monthly: 5200, count_charges: 1, count_income: 1 },
+          flags: { new: [], price_increase: ['streamco'], missed_income: ['acme payroll'] },
+          savings: {
+            months: ['2026-09', '2026-10', '2026-11'],
+            income_monthly_avg: 10000,
+            spend_monthly_avg: 4000,
+            saved_monthly_avg: 6000,
+            savings_rate: 0.6,
+            plan_monthly_contribution: 2000,
+            note: 'Income seen in linked accounts only.',
+          },
+          transactions_considered: 40,
+        }),
+      ),
+    )
+    render(<SpendingCard />)
+    expect(await screen.findByText('Recurring & income')).toBeInTheDocument()
+    expect(screen.getByText('up from $10.00')).toBeInTheDocument()
+    expect(screen.getByText('9 days late')).toBeInTheDocument()
+    expect(screen.getByText(/60% of income seen/)).toBeInTheDocument()
+    expect(screen.queryByText(/old gym/)).not.toBeInTheDocument()
+  })
 })

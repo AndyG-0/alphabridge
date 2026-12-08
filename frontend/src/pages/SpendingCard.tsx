@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import { Button, Card, Err } from '../components/ui'
 import { useAsync } from '../hooks'
 import DuplicatesReview from './DuplicatesReview'
+import RecurringList from './RecurringList'
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString()}`
 
@@ -61,6 +62,7 @@ export default function SpendingCard() {
           pending.reload()
         }}
       />
+      <RecurringList version={dupKey} />
       {tx.length > 0 && (
         <div className="mt-3 text-sm">
           <p className="font-medium">{tx.length} uncategorized</p>

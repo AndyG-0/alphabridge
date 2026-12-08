@@ -169,6 +169,55 @@ def stale_statement_items(s: Session, today: date) -> list[dict[str, Any]]:
     return out
 
 
+def recurring_items(s: Session, profile: UserProfile, today: date) -> list[dict[str, Any]]:
+    """A paycheck that has not arrived (announced), a recurring charge whose price went up, a new subscription (quiet)."""
+    from services import recurring
+
+    out: list[dict[str, Any]] = []
+    for x in recurring.report(profile, today)["items"]:
+        f, name = x["flags"], x["description"][:60]
+        if f["missed_income"]:
+            late = min(x["days_overdue"] / max(x["interval_days"], 1), 1.0)
+            out.append(
+                _item(
+                    "missed_income",
+                    f"missed_income:{x['payee']}:{x['next_expected']}",
+                    f"Expected deposit from {name} is {x['days_overdue']} days late",
+                    f"It usually arrives {x['cadence']} (about ${x['typical_amount']:,.2f}); the last one was on {x['last_date']}. "
+                    "Check with the payer, or whether it now lands in an account that is not linked.",
+                    _score("missed_income", x["typical_amount"], late),
+                    "/plan",
+                    x["typical_amount"],
+                )
+            )
+        if f["price_increase"]:
+            extra = (x["last_amount"] - x["previous_typical"]) * x["annualized"] / max(x["typical_amount"], 0.01)  # per year
+            out.append(
+                _item(
+                    "price_increase",
+                    f"price_increase:{x['payee']}:{x['changed_on']}",
+                    f"{name} went up from ${x['previous_typical']:,.2f} to ${x['last_amount']:,.2f}",
+                    f"A {x['cadence']} charge: about ${extra:,.0f} a year more at the new price. Keep, renegotiate or cancel.",
+                    _score("price_increase", extra),
+                    "/plan",
+                    round(extra, 2),
+                )
+            )
+        if f["new"]:
+            out.append(
+                _item(
+                    "new_recurring",
+                    f"new_recurring:{x['payee']}",
+                    f"New recurring charge: {name} (${x['monthly']:,.2f}/mo)",
+                    f"Charged {x['count']} times since {x['first_date']}, {x['cadence']}; ${x['annualized']:,.0f} a year. Make sure you meant to subscribe.",
+                    _score("new_recurring", x["annualized"]),
+                    "/plan",
+                    x["annualized"],
+                )
+            )
+    return out
+
+
 def year_end_items(s: Session, profile: UserProfile, today: date) -> list[dict[str, Any]]:
     cfg = rules()["year_end"]
     if today.month < cfg["start_month"]:
@@ -211,6 +260,10 @@ def generate(s: Session, profile: UserProfile, today: date | None = None, *, rot
     items += harvest_items(tax_lots.report(s, profile, today), today)
     items += stale_statement_items(s, today)
     items += year_end_items(s, profile, today)
+    try:
+        items += recurring_items(s, profile, today)
+    except Exception:
+        log.exception("recurring action generator failed")
     return sorted(items, key=lambda i: -i["priority"])
 
 
