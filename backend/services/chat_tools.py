@@ -29,6 +29,7 @@ from services import (
     cash_plan,
     chart_data,
     early_access,
+    freshness,
     household,
     hsa,
     market_data,
@@ -456,6 +457,12 @@ TOOLS = [
         "get_sync_status",
         "Automatic account sync (SimpleFIN): connection, last sync, and per account its link mode, balance date, "
         "drift vs imported holdings, and whether it is stale or needs a fresh positions import.",
+        _obj({}),
+    ),
+    (
+        "get_data_freshness",
+        "How old each account's numbers are and where they came from (SimpleFIN sync, file or PDF import, manual), its "
+        "update cadence, and whether it is fresh, due, stale, needs a SimpleFIN reconnect, or has drifted from SimpleFIN's total.",
         _obj({}),
     ),
 ]
@@ -1004,6 +1011,7 @@ HANDLERS = {
     "suggest_lot_sale": lambda a: _suggest_lot_sale(a),
     "grade_401k_menu": _menu,
     "get_sync_status": lambda a: simplefin.status(),
+    "get_data_freshness": lambda a: freshness.report(db.session()),
 }
 
 

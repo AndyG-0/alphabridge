@@ -1,0 +1,12 @@
+{
+  "retrieved_on": "2026-12-07",
+  "source_url": "https://www.simplefin.org/protocol.html",
+  "notes": "Product choices, not regulation. cadence_days is how often each kind of account should be updated: a badge turns 'due' past it. nudge_after_days is when a file-fed account earns a 'Refresh' action and alert (never earlier than its cadence). SimpleFIN-fed accounts follow the sync's own staleness (SIMPLEFIN_STALE_DAYS) instead. The source URL is the SimpleFIN protocol, whose balance-date the SimpleFIN rules rely on.",
+  "cadence_days": {
+    "cash": 7,
+    "brokerage": 7,
+    "plan": 30
+  },
+  "nudge_after_days": 35,
+  "reconnect_url": "https://beta-bridge.simplefin.org/"
+}
