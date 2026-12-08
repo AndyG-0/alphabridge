@@ -17,6 +17,8 @@ const link = {
   account_id: null,
   account_name: null,
   account_owner: null,
+  liability_id: null,
+  liability_name: null,
   mode: 'drift_check',
   import_transactions: true,
   last_balance: 104000,
@@ -172,5 +174,33 @@ describe('SyncCard', () => {
     expect(screen.queryByLabelText(/Whose/)).not.toBeInTheDocument()
     expect(await screen.findAllByRole('option', { name: "Fidelity 401k (Sam's)" })).toHaveLength(3)
     expect(screen.getAllByRole('option', { name: 'Fidelity 401k (Mine)' })).toHaveLength(3)
+  })
+
+  it('picks or creates the debt a card syncs into', async () => {
+    let patched: unknown = null
+    const card = {
+      ...link,
+      id: 9,
+      external_id: 'CARD-1',
+      label: 'Chase Visa 4321',
+      display_name: 'Chase Visa 4321',
+      mode: 'liability' as const,
+      last_balance: -1234,
+    }
+    server.use(
+      http.get('*/api/simplefin', () => HttpResponse.json({ ...connected, links: [card] })),
+      http.get('*/api/portfolio', () => HttpResponse.json({ accounts: [] })),
+      http.get('*/api/liabilities', () => HttpResponse.json([{ id: 4, name: 'Mortgage', kind: 'MORTGAGE', balance: 1, apr: 0, monthly_payment: 0 }])),
+      http.patch('*/api/simplefin/links/9', async ({ request }) => {
+        patched = await request.json()
+        return HttpResponse.json({ ...card, liability_id: 11, liability_name: 'Chase Visa 4321' })
+      }),
+    )
+    render(<SyncCard />)
+    const pick = await screen.findByLabelText('Debt for Chase Visa 4321')
+    expect(screen.queryByLabelText('Account for Chase Visa 4321')).not.toBeInTheDocument()
+    await screen.findByRole('option', { name: 'Mortgage' })
+    await userEvent.selectOptions(pick, 'new')
+    await vi.waitFor(() => expect(patched).toEqual({ liability_id: 'new' }))
   })
 })
