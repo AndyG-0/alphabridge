@@ -6,7 +6,7 @@ from flask_cors import CORS
 from pydantic import ValidationError
 
 import db
-from config import Config
+from config import Config, check_production_config
 from observability import configure_logging, init_observability
 from security import client_key, init_security
 
@@ -22,6 +22,8 @@ def create_app(overrides: dict | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_object(Config)
     app.config.update(overrides or {})
+    if not app.config.get("TESTING"):
+        check_production_config(app.config["ACCESS_TOKEN"], app.config["APP_SECRET"])
     if app.config["CORS_ORIGINS"]:
         CORS(app, origins=app.config["CORS_ORIGINS"])
     if not app.config.get("TESTING"):
@@ -82,7 +84,9 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.get("/api/health")
     def health():
-        return jsonify(status="ok")
+        from version import version_info
+
+        return jsonify(status="ok", **version_info())
 
     import importlib
 

@@ -6,7 +6,7 @@ BE    := cd backend && . .venv/bin/activate &&
 FE    := cd frontend &&
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev test test-be test-fe cov lint fmt typecheck audit deadcode e2e check ci hooks clean
+.PHONY: help setup lock lock-check dev test test-be test-fe cov lint fmt typecheck audit deadcode e2e check ci hooks clean
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -14,6 +14,15 @@ help: ## list targets
 setup: ## create venv, install backend + frontend deps
 	cd backend && (test -d .venv || uv venv --python 3.12) && . .venv/bin/activate && uv pip install -r requirements-dev.txt
 	$(FE) npm ci
+
+LOCK  := uv pip compile --universal --python-version 3.12 --generate-hashes --quiet --custom-compile-command "make lock"
+
+lock: ## re-resolve backend/requirements*.txt from the .in files (UPGRADE=1 to take newer versions)
+	cd backend && $(LOCK) $(if $(UPGRADE),--upgrade) requirements.in -o requirements.txt
+	cd backend && $(LOCK) $(if $(UPGRADE),--upgrade) requirements-dev.in -o requirements-dev.txt
+
+lock-check: lock ## fail if the lockfiles are stale relative to the .in files
+	git diff --exit-code -- backend/requirements.txt backend/requirements-dev.txt
 
 dev: ## hot-reload Flask + Vite
 	./dev.sh
@@ -55,7 +64,7 @@ deadcode: ## vulture + knip (advisory)
 e2e: ## Playwright smoke + axe on seeded data (desktop + mobile)
 	$(FE) npx playwright test
 
-check: lint typecheck cov audit ## what CI runs
+check: lock-check lint typecheck cov audit ## what CI runs
 	$(FE) npm run build --silent
 
 ci: check

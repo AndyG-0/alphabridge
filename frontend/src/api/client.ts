@@ -960,6 +960,14 @@ export interface IngestPreview {
   rows: PreviewRow[]
 }
 
+export interface HealthInfo {
+  status: string
+  version: string
+  channel: string
+  commit: string
+  build_date: string
+}
+
 export interface SchedulerStatus {
   enabled: boolean
   running: boolean
@@ -1252,6 +1260,7 @@ export const api = {
   saveSpendingGoal: (id: number, g: SpendingGoalInput) => req<SpendingGoal>(`/spending-goals/${id}`, json('PUT', g)),
   deleteSpendingGoal: (id: number) => req<null>(`/spending-goals/${id}`, json('DELETE')),
   setCoverageChoice: (c: { SELF?: number | null; SPOUSE?: number | null }) => req<{ choice: CoverageOptions['choice'] }>('/coverage-choice', json('PUT', c)),
+  health: () => req<HealthInfo>('/health'),
   schedulerStatus: () => req<SchedulerStatus>('/scheduler/status'),
   liabilities: () => req<Liability[]>('/liabilities'),
   addLiability: (l: LiabilityIn) => req<Liability>('/liabilities', json('POST', l)),

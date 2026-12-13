@@ -1,3 +1,4 @@
+import AboutCard from './AboutCard'
 import AssetsEditor from './AssetsEditor'
 import DataCard from './DataCard'
 import SyncCard from './SyncCard'
@@ -676,6 +677,7 @@ export default function Settings() {
       <SyncCard />
       <DataCard />
       <SchedulerPanel />
+      <AboutCard />
     </div>
   )
 }

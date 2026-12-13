@@ -30,6 +30,8 @@ Command Center, Portfolio & Dropzone, AI Analyst & What-If Lab, Settings. Mobile
 
 ## Commands
 - Backend: `cd backend && source .venv/bin/activate && uv pip install -r requirements.txt && pytest && flask --app app run`
+- Dependencies: edit `backend/requirements*.in`, then `make lock` (hash-locked, universal `requirements*.txt`; `UPGRADE=1` to take newer versions). CI fails on a stale lock.
+- Container entrypoint: `backend/scripts/start.py` (secret guard when `ALPHABRIDGE_ENV=production`, pre-upgrade SQLite copy in `data/backups/pre-upgrade/`, refuses a DB newer than the image, then execs gunicorn). `/api/health` reports version/channel/commit.
 - Frontend: `cd frontend && npm install && npm run dev` (proxies /api to :5000), `npm run build`
 - Hot-reload dev (native, no podman): `./dev.sh` (Flask `--debug` on :5001 + Vite on :5419; scheduler off unless `ENABLE_SCHEDULER=1`)
 - Git hooks: `make hooks` (commit: hygiene, ruff, gitleaks, eslint, prettier, private-data guard; push: mypy, pytest, tsc). CI re-runs them.
