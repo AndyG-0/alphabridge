@@ -1,36 +1,80 @@
+# Stable release, started from a terminal with `make release` (scripts/release.sh runs `gh workflow run release.yml`).
+# No release PR, no version-bump commits, no extra token: the version comes from Conventional Commit subjects since
+# the last vX.Y.Z tag (scripts/release_plan.py), and the tag is created only after the images are published.
 name: Release
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      bump: { description: "auto | patch | minor | major | X.Y.Z", required: true, type: string, default: auto }
+      sha: { description: "main commit to release (default: head of main)", required: false, type: string, default: "" }
 permissions:
   contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  plan:
     runs-on: ubuntu-latest
-    permissions: { contents: write, packages: write, id-token: write, attestations: write }
-    strategy:
-      matrix: { image: [backend, frontend] }
+    permissions: { contents: read, actions: read }
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
-        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
-      - id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with: { images: "ghcr.io/${{ github.repository }}-${{ matrix.image }}" }
-      - id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ matrix.image }}
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          sbom: true
-          provenance: mode=max
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/${{ github.repository }}-${{ matrix.image }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
+        with: { ref: main, fetch-depth: 0 }
+      - name: Check the commit
+        env: { GH_TOKEN: "${{ github.token }}", SHA: "${{ inputs.sha }}" }
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::run this workflow from main"; exit 1; }
+          sha=$(git rev-parse --verify "${SHA:-HEAD}^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main"; exit 1; }
+          # Only commits whose push-to-main CI run passed (that run also published the matching edge images).
+          ok=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --event push --status success --json databaseId --jq length)
+          [ "$ok" -gt 0 ] || { echo "::error::CI has not passed on main for $sha"; exit 1; }
+          git checkout -q "$sha"
+      - id: plan
+        env: { BUMP: "${{ inputs.bump }}" }
+        run: |
+          python3 scripts/release_plan.py --bump "$BUMP" --repo "$GITHUB_REPOSITORY" \
+            --notes "$RUNNER_TEMP/notes.md" --github-output "$GITHUB_OUTPUT"
+          { echo "## Release plan"; sed "s/^/    /" "$GITHUB_OUTPUT"; echo; cat "$RUNNER_TEMP/notes.md"; } >>"$GITHUB_STEP_SUMMARY"
+      - name: Tag must be new
+        env: { TAG: "${{ steps.plan.outputs.tag }}" }
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "::error::$TAG already exists"; exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: release-notes, path: "${{ runner.temp }}/notes.md", retention-days: 7 }
+
+  images:
+    needs: plan
+    permissions: { contents: read, packages: write, id-token: write, attestations: write }
+    uses: ./.github/workflows/images.yml
+    with:
+      channel: stable
+      version: ${{ needs.plan.outputs.version }}
+      ref: ${{ needs.plan.outputs.sha }}
+
+  # The tag and the release appear only once the images exist, as a draft first so `releases/latest` never
+  # points at a release without its files.
+  publish:
+    needs: [plan, images]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      SHA: ${{ needs.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.plan.outputs.sha }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: release-notes, path: "${{ runner.temp }}" }
+      - name: Draft release
+        run: gh release create "$TAG" --draft --target "$SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"
+      - name: Publish release
+        run: |
+          gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          echo "Released [$TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG) from \`${SHA:0:7}\`" >>"$GITHUB_STEP_SUMMARY"
