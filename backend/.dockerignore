@@ -1,0 +1,19 @@
+# Only runtime code goes into the image: no venv, caches, coverage, tests or local databases.
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.hypothesis
+.coverage
+coverage.xml
+htmlcov
+tests
+sqlite:
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+requirements-dev.*

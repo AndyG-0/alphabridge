@@ -4,7 +4,9 @@ from services import crypto
 
 
 def test_health_is_public(authed_app):
-    assert authed_app.test_client().get("/api/health").get_json() == {"status": "ok"}
+    body = authed_app.test_client().get("/api/health").get_json()
+    assert body["status"] == "ok"
+    assert set(body) == {"status", "version", "channel", "commit", "build_date"}  # build info only, nothing sensitive
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong"}, {"Authorization": "s3cret-but-no-bearer-prefix-x"}, {"Authorization": "Bearer "}])

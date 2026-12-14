@@ -30,7 +30,16 @@ function serviceWorkerManifest(): Plugin {
   }
 }
 
+// Build identity for the About card: the image build passes APP_VERSION/GIT_SHA/RELEASE_CHANNEL; a checkout uses package.json.
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
+const appDefine = {
+  __APP_VERSION__: JSON.stringify(process.env.APP_VERSION || pkg.version),
+  __APP_COMMIT__: JSON.stringify(process.env.GIT_SHA ?? ''),
+  __APP_CHANNEL__: JSON.stringify(process.env.RELEASE_CHANNEL || 'dev'),
+}
+
 export default defineConfig({
+  define: appDefine,
   plugins: [react(), tailwindcss(), serviceWorkerManifest()],
   // Pinned + strictPort: drifting to another port changes the origin, which drops the per-origin
   // token in localStorage, and the resulting 401s trip the backend's auth lockout (429s everywhere).
