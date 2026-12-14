@@ -69,6 +69,25 @@ Baseline (2026-10-30): 12 backend test files, ruff `E,F,I,B` only, no frontend t
   - *Acceptance:* README (quickstart, architecture, ingestion→plan data flow); `CONTRIBUTING.md`; `docs/adr/`; `docs/assumptions.md` listing every modeling assumption; OpenAPI generated from Pydantic schemas and a generated TS client replaces hand-written `frontend/src/api/client.ts` with a CI drift check.
   - *Touch:* `README.md`, `docs/`, `backend/schemas.py`, `frontend/src/api/`
   - *Depends:* E2, E4
+- [x] **E14 Distribution** — install on a server from published images, upgrade and roll back safely.
+  - *Acceptance:* hash-locked Python deps (`make lock`, CI drift check) incl. `psycopg` and `tzdata`; digest-pinned base images; backend `.dockerignore`; entrypoint `scripts/start.py` (production secret guard, pre-upgrade SQLite backup, refuses a DB newer than the image or inside `/app/data`, execs gunicorn as PID 1); DB volume at `/data`; version/channel/commit in `/api/health` and Settings with UI/API skew warning; compose healthchecks + log rotation; `deploy/compose.yaml` (GHCR images, named volume, postgres and mcp profiles), Quadlet units, POSIX `install.sh` (secrets, checksums, upgrade on re-run, uninstall); CI deploy smoke through nginx; `docs/install.md`.
+  - *Touch:* `backend/scripts/start.py`, `backend/version.py`, `backend/config.py`, Dockerfiles, `deploy/**`, `docker-compose.yml`, `Makefile`, `.github/workflows/ci.yml`, `docs/install.md`
+  - *Depends:* E11, E12
+  - *Notes:* Done on branches `build/hardened-images`, `feat/deploy`. Found and fixed: the DB volume was mounted over the bundled tax tables (`/app/data`); PID 1 was `sh -c` (SIGTERM never reached gunicorn); placeholder secrets started silently; Postgres driver missing from the image; backup rotation orphaned `-wal`/`-shm` files.
+- [x] **E15 Release management** — edge and stable channels.
+  - *Acceptance:* reusable `images.yml` (Trivy gate, amd64+arm64, SBOM, provenance, attestation with lowercase GHCR name); edge on every green `main` push; `make release` CLI (`scripts/release.sh` + `release_plan.py`) → dispatch Release workflow → stable tags, then `vX.Y.Z` tag + release with install assets and `SHA256SUMS`; manual republish workflow; Conventional Commit PR-title check; Dependabot prefixes; `docs/releasing.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`.
+  - *Touch:* `.github/**`, `scripts/release*.{sh,py}`, `docs/releasing.md`
+  - *Depends:* E11
+- [ ] **E16 Update notice** — opt-in "new version available" in Settings.
+  - *Acceptance:* off by default (nothing leaves the box unless enabled); daily check of GitHub Releases for the running channel; Settings shows current vs latest with changelog link and the upgrade command for the detected install mode; read-only chat tool.
+  - *Depends:* E15
+- [ ] **E17 Image slimming** — measure, then shrink the backend image.
+  - *Acceptance:* size per layer recorded; multi-stage build with uv and no build tools in the final stage; tesseract/litellm footprint evaluated (optional OCR variant?); size budget enforced in CI.
+  - *Depends:* E14
+- [ ] **E18 Appliance packaging** — Unraid template, TrueNAS/CasaOS app, Helm chart.
+  - *Depends:* E14
+- [ ] **E19 Release hardening** — cosign signatures alongside GitHub attestations; `beta` channel (`make release` prereleases) if edge proves too unstable; real client IP behind a user's reverse proxy (nginx `real_ip` with a configurable trusted range) so the auth lockout is per client.
+  - *Depends:* E15
 
 ---
 
