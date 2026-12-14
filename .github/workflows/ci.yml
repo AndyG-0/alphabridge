@@ -95,17 +95,57 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Tagged as the installer expects (<prefix>-<image>:edge) so the deploy smoke below runs the real install path.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with: { context: backend, load: true, tags: "alphabridge-backend:ci", cache-from: "type=gha,scope=backend", cache-to: "type=gha,scope=backend,mode=max" }
+        with:
+          context: backend
+          load: true
+          tags: "alphabridge-backend:ci,localhost/alphabridge-backend:edge"
+          build-args: |
+            APP_VERSION=0.0.0+ci
+            GIT_SHA=${{ github.sha }}
+            RELEASE_CHANNEL=edge
+          cache-from: "type=gha,scope=backend"
+          cache-to: "type=gha,scope=backend,mode=max"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with: { context: frontend, load: true, tags: "alphabridge-frontend:ci", cache-from: "type=gha,scope=frontend", cache-to: "type=gha,scope=frontend,mode=max" }
+        with: { context: frontend, load: true, tags: "alphabridge-frontend:ci,localhost/alphabridge-frontend:edge", cache-from: "type=gha,scope=frontend", cache-to: "type=gha,scope=frontend,mode=max" }
       - name: Smoke test backend health
         run: |
           out=$(docker run --rm -e ACCESS_TOKEN=change-me -e APP_SECRET=change-me-too alphabridge-backend:ci 2>&1 || true)
           grep -q "will not start" <<<"$out" || { echo "placeholder secrets were accepted: $out"; exit 1; }
           docker run -d --name ab -p 5000:5000 -e ACCESS_TOKEN="$(openssl rand -hex 32)" -e APP_SECRET="$(openssl rand -hex 32)" -e ENABLE_SCHEDULER=0 -e DATABASE_URL=sqlite:////tmp/ab.db alphabridge-backend:ci
-          for _ in $(seq 1 30); do curl -fs localhost:5000/api/health && exit 0; sleep 2; done
+          for _ in $(seq 1 30); do curl -fs localhost:5000/api/health && docker rm -f ab && exit 0; sleep 2; done
           docker logs ab; exit 1
+      - name: Old database path is refused
+        run: |
+          out=$(docker run --rm -e ACCESS_TOKEN="$(openssl rand -hex 32)" -e APP_SECRET="$(openssl rand -hex 32)" -e DATABASE_URL=sqlite:////app/data/alphabridge.db alphabridge-backend:ci 2>&1 || true)
+          grep -q "mount your volume at /data" <<<"$out" || { echo "database inside /app/data was accepted: $out"; exit 1; }
+      - name: Deploy smoke (install.sh + deploy/compose.yaml, through nginx)
+        env: { ALPHABRIDGE_IMAGE_PREFIX: localhost/alphabridge, EDGAR_IDENTITY: "CI ci@example.invalid" }
+        run: |
+          dir="$RUNNER_TEMP/alphabridge"
+          sh deploy/install.sh --from-dir deploy --dir "$dir" --channel edge --runtime docker --no-pull --yes
+          health=$(curl -fsS localhost:8088/api/health)
+          echo "$health"
+          jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .version == "0.0.0+ci" and .commit == $sha' <<<"$health"
+          token=$(grep '^ACCESS_TOKEN=' "$dir/.env" | cut -d= -f2)
+          curl -fsS -o /dev/null -H "Authorization: Bearer $token" localhost:8088/api/profile
+          # Re-running is the upgrade path: keeps .env, restarts, stays healthy.
+          sh deploy/install.sh --from-dir deploy --dir "$dir" --runtime docker --no-pull --yes
+          [ "$(grep '^ACCESS_TOKEN=' "$dir/.env" | cut -d= -f2)" = "$token" ]
+          docker compose -f "$dir/compose.yaml" exec -T backend python -m scripts.start backup
+          sh deploy/install.sh --dir "$dir" --runtime docker --uninstall --purge
+      - name: Quadlet units generate
+        run: |
+          q=/usr/libexec/podman/quadlet
+          ver=$(podman version --format '{{.Client.Version}}' 2>/dev/null || true)
+          if [ ! -x "$q" ] || [ "${ver%%.*}" -lt 5 ] 2>/dev/null || [ -z "$ver" ]; then
+            echo "::notice::podman >= 5 quadlet not on this runner; skipping"; exit 0
+          fi
+          out=$(QUADLET_UNIT_DIRS="$PWD/deploy/quadlet" "$q" -dryrun -user 2>&1)
+          echo "$out"
+          grep -q -- '--network-alias backend' <<<"$out"
+          ! grep -qi 'error' <<<"$out"
 
   # Every green push to main publishes the edge channel (ghcr.io/<owner>/alphabridge-{backend,frontend}:edge).
   publish-edge:

@@ -74,6 +74,20 @@ jobs:
         with: { name: release-notes, path: "${{ runner.temp }}" }
       - name: Draft release
         run: gh release create "$TAG" --draft --target "$SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"
+      # Install files attached to the release; install.sh verifies them against SHA256SUMS.
+      - name: Attach install files
+        run: |
+          out="$RUNNER_TEMP/assets"
+          mkdir -p "$out/quadlet"
+          # A release's files default to that release's images; install.sh rewrites the tag for --channel/--version.
+          sed "s/\${ALPHABRIDGE_VERSION:-stable}/\${ALPHABRIDGE_VERSION:-$VERSION}/" deploy/compose.yaml >"$out/compose.yaml"
+          grep -q ":-$VERSION}" "$out/compose.yaml"
+          for f in deploy/quadlet/*; do sed -E "s|^(Image=.*):stable$|\1:$VERSION|" "$f" >"$out/quadlet/$(basename "$f")"; done
+          cp .env.example "$out/env.example"
+          cp deploy/install.sh "$out/install.sh"
+          tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@0" -czf "$out/quadlet.tar.gz" quadlet
+          (cd "$out" && sha256sum compose.yaml env.example install.sh quadlet.tar.gz >SHA256SUMS && cat SHA256SUMS)
+          gh release upload "$TAG" "$out"/{compose.yaml,env.example,install.sh,quadlet.tar.gz,SHA256SUMS} --clobber --repo "$GITHUB_REPOSITORY"
       - name: Publish release
         run: |
           gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"

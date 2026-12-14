@@ -7,6 +7,7 @@
     python -m scripts.start seed             # demo data
     python -m scripts.start mcp [--http]     # read-only MCP server
     python -m scripts.start version
+    python -m scripts.start health           # exit 0 when /api/health answers (container healthchecks)
 
 Upgrades: when the database is behind this image's migrations, a WAL-safe copy is written to
 data/backups/pre-upgrade/ (newest 5 kept) before `alembic upgrade`. When the database is *ahead* of this image
@@ -106,6 +107,18 @@ def pre_upgrade_backup(url: str, state: DbState) -> Path | None:
     return labelled
 
 
+def check_db_location(url: str) -> None:
+    """/app/data is bundled reference data: a database or volume there hides it and is lost on upgrade."""
+    path = sqlite_path(url)
+    if path is not None and path.resolve().is_relative_to(BACKEND):
+        raise SystemExit(
+            f"AlphaBridge will not start: DATABASE_URL points inside the application directory ({path}).\n"
+            "Keep the database in the data volume: set DATABASE_URL=sqlite:////data/alphabridge.db (or remove it from\n"
+            "your .env to use that default) and mount your volume at /data instead of /app/data. An existing database\n"
+            "file moves with the volume; nothing else changes."
+        )
+
+
 def prepare_database(url: str) -> DbState:
     """Refuse a database newer than this image; back up and migrate one that is older. Returns the state found."""
     state = db_state(url)
@@ -148,8 +161,21 @@ def gunicorn_argv() -> list[str]:
     ]
 
 
+def health(timeout: float = 4.0) -> int:
+    """Container healthcheck without shell quoting (Quadlet HealthCmd, compose, Dockerfile)."""
+    import urllib.request
+
+    url = f"http://127.0.0.1:{os.getenv('PORT', '5000')}/api/health"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:  # nosec B310
+            return 0 if resp.status == 200 else 1
+    except OSError as exc:
+        print(f"unhealthy: {exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
-    from config import Config, check_production_config
+    from config import Config, check_production_config, is_production
     from version import version_info
 
     args = list(sys.argv[1:] if argv is None else argv) or ["serve"]
@@ -157,11 +183,15 @@ def main(argv: list[str] | None = None) -> int:
     url = Config.DATABASE_URL
     os.chdir(BACKEND)
 
+    if cmd == "health":
+        return health()
     if cmd == "version":
         print(" ".join(f"{k}={v}" for k, v in version_info().items()))
         return 0
     if cmd in ("serve", "migrate"):
         check_production_config()
+        if is_production():
+            check_db_location(url)
         info = version_info()
         print(f"AlphaBridge {info['version']} ({info['channel']}, {info['commit'][:12] or 'unknown commit'})", file=sys.stderr)
         prepare_database(url)

@@ -9,7 +9,7 @@ if [ -f .env ]; then
     [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && export "$key=$value"
   done < .env
 fi
-# .env holds the container path (/app/data); flask's own dotenv loading never overrides existing env.
+# .env holds the container path (/data); flask's own dotenv loading never overrides existing env.
 export DATABASE_URL="${DEV_DATABASE_URL:-sqlite:///$PWD/data/alphabridge.db}"
 # Behind the Vite proxy every request comes from 127.0.0.1, and one tokenless page load fires ~20 requests:
 # the 10-failure lockout would 429 the whole app (even after the right token is entered) for a minute.

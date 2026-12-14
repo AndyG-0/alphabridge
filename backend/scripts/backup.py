@@ -34,6 +34,9 @@ def backup(db: Path, out_dir: Path, keep: int = 14) -> Path:
     src, dst = sqlite3.connect(db), sqlite3.connect(dest)
     try:
         src.backup(dst)
+        # The copy inherits WAL mode; switch it back so each backup is one self-contained file (no -wal/-shm
+        # sidecars that rotation would leave behind).
+        dst.execute("PRAGMA journal_mode=DELETE")
     finally:
         dst.close()
         src.close()

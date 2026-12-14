@@ -1,0 +1,5 @@
+# AlphaBridge Quadlet units (podman >= 4.8; Notify=healthy needs >= 5.0). Install with deploy/install.sh --quadlet,
+# or copy deploy/quadlet/* to ~/.config/containers/systemd/ (rootless) or /etc/containers/systemd/ (rootful),
+# set EnvironmentFile= in both .container files, then: systemctl [--user] daemon-reload && systemctl [--user] start alphabridge-frontend
+[Network]
+NetworkName=alphabridge
