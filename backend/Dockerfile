@@ -11,8 +11,9 @@ RUN apt-get update && apt-get -y --no-install-recommends upgrade && apt-get inst
 COPY requirements.txt .
 RUN pip install --require-hashes -r requirements.txt
 COPY . .
-# Run as an unprivileged user; /app/data is the only writable path (a fresh named volume inherits this ownership)
-RUN useradd --system --uid 10001 --home /app app && mkdir -p /app/data && chown -R app /app/data
+# Run as an unprivileged user. /data (database, backups) is the only writable path and a fresh named volume inherits
+# its ownership; /app/data is bundled reference data (tax tables, rules) and must never be mounted over.
+RUN useradd --system --uid 10001 --home /app app && mkdir -p /data && chown app /data
 
 ARG APP_VERSION=""
 ARG GIT_SHA=""
@@ -27,7 +28,7 @@ LABEL org.opencontainers.image.title="AlphaBridge backend" \
       org.opencontainers.image.created="${BUILD_DATE}"
 # ALPHABRIDGE_ENV=production makes the app refuse to start without real secrets (config.check_production_config)
 ENV ALPHABRIDGE_ENV=production \
-    DATABASE_URL=sqlite:////app/data/alphabridge.db \
+    DATABASE_URL=sqlite:////data/alphabridge.db \
     APP_VERSION=${APP_VERSION} \
     GIT_SHA=${GIT_SHA} \
     BUILD_DATE=${BUILD_DATE} \
@@ -36,7 +37,7 @@ ENV ALPHABRIDGE_ENV=production \
 USER app
 EXPOSE 5000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/api/health', timeout=4)" || exit 1
+  CMD ["python", "-m", "scripts.start", "health"]
 # Checks secrets, backs up and migrates the database, then execs gunicorn as PID 1 (see scripts/start.py)
 ENTRYPOINT ["python", "-m", "scripts.start"]
 CMD ["serve"]

@@ -20,11 +20,11 @@ services:
       OPENSSL_armcap: "0"
       TRUST_PROXY: "1"
     volumes:
-      - ./data:/app/data
+      - ./data:/data
     stop_grace_period: 30s
     # Repeated here: podman ignores the Dockerfile HEALTHCHECK when it builds OCI-format images.
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/api/health', timeout=4)"]
+      test: ["CMD", "python", "-m", "scripts.start", "health"]
       interval: 30s
       timeout: 5s
       start_period: 60s

@@ -102,6 +102,12 @@ def test_backup_is_consistent_while_wal_has_uncheckpointed_writes(tmp_path):
     dest = bk.backup(db, tmp_path / "bk")
     con.close()
     assert _rows(dest) == ["row0", "row1", "row2"]
+    # One self-contained file: a WAL-mode copy grows -wal/-shm sidecars when opened, which rotation would orphan.
+    check = sqlite3.connect(dest)
+    try:
+        assert check.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+    finally:
+        check.close()
 
 
 def test_restore_roundtrip_keeps_safety_copy(tmp_path):

@@ -1,0 +1,27 @@
+[Unit]
+Description=AlphaBridge web UI
+Requires=alphabridge-backend.service
+After=alphabridge-backend.service
+
+[Container]
+ContainerName=alphabridge-frontend
+Image=ghcr.io/andyg-0/alphabridge-frontend:stable
+AutoUpdate=registry
+Network=alphabridge.network
+# Host port 8088 -> nginx 8080. Use 127.0.0.1:8088:8080 when a reverse proxy on this host terminates TLS.
+PublishPort=8088:8080
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+HealthCmd=wget -qO- http://127.0.0.1:8080/
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

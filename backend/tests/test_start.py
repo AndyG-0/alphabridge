@@ -136,6 +136,36 @@ def test_gunicorn_keeps_one_worker(monkeypatch):
     assert argv[-1] == "wsgi:app"
 
 
+def test_database_inside_the_app_dir_is_refused(tmp_path):
+    with pytest.raises(SystemExit, match="mount your volume at /data"):
+        start.check_db_location(f"sqlite:///{start.BACKEND / 'data' / 'alphabridge.db'}")
+    start.check_db_location(f"sqlite:///{tmp_path / 'alphabridge.db'}")
+    start.check_db_location("postgresql+psycopg://u:p@db/ab")
+
+
+def test_health_command(monkeypatch):
+    import http.server
+    import threading
+
+    class Ok(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200 if self.path == "/api/health" else 404)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Ok)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv("PORT", str(srv.server_port))
+        assert start.health() == 0
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert start.health(timeout=0.5) == 1  # nothing listening any more
+
+
 def test_serve_execs_gunicorn_after_migrating(tmp_path, monkeypatch):
     url = f"sqlite:///{tmp_path / 'ab.db'}"
     monkeypatch.setattr(config.Config, "DATABASE_URL", url)

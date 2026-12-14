@@ -1,0 +1,37 @@
+[Unit]
+Description=AlphaBridge API
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=alphabridge-backend
+Image=ghcr.io/andyg-0/alphabridge-backend:stable
+# `podman auto-update` (enable podman-auto-update.timer) pulls a newer image for this tag and restarts, rolling back if unhealthy.
+AutoUpdate=registry
+# Absolute path to your .env (install.sh fills this in).
+EnvironmentFile=/opt/alphabridge/.env
+Environment=OPENSSL_armcap=0 TRUST_PROXY=1
+Volume=alphabridge-data.volume:/data
+Network=alphabridge.network
+# nginx in the frontend container proxies /api to http://backend:5000.
+NetworkAlias=backend
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+HealthCmd=python -m scripts.start health
+HealthInterval=30s
+HealthTimeout=5s
+HealthStartPeriod=60s
+HealthRetries=3
+# systemd reports the service started only once the healthcheck passes (migrations done, API answering).
+Notify=healthy
+StopTimeout=30
+
+[Service]
+Restart=on-failure
+# First start may pull a large image and run migrations.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

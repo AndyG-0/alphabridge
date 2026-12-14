@@ -1,0 +1,96 @@
+# AlphaBridge server install from published images. Docs: docs/install.md
+#   docker compose up -d --wait        (or: podman compose up -d)
+# Channel: ALPHABRIDGE_VERSION=stable (default), edge, or a pinned release such as 0.3.1 (set it in .env).
+# Optional profiles: --profile postgres (bundled Postgres), --profile mcp (read-only MCP server on 127.0.0.1:5002).
+name: alphabridge
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-backend: &backend
+  <<: *hardening
+  image: ${ALPHABRIDGE_IMAGE_PREFIX:-ghcr.io/andyg-0/alphabridge}-backend:${ALPHABRIDGE_VERSION:-stable}
+  env_file: .env
+  environment:
+    # Some ARM VMs (e.g. podman on Apple silicon) advertise CPU features that make OpenSSL crash with SIGILL.
+    OPENSSL_armcap: "0"
+    TRUST_PROXY: "1"
+  volumes:
+    # A named volume takes the image's uid-10001 ownership. For a host directory instead, use
+    # "./data:/data" after `sudo chown -R 10001:10001 data` (docker) or "./data:/data:U,Z" (podman).
+    - alphabridge-data:/data
+
+services:
+  backend:
+    <<: *backend
+    stop_grace_period: 30s
+    # Repeated from the Dockerfile: podman ignores HEALTHCHECK in OCI-format images.
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.start", "health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  frontend:
+    <<: *hardening
+    image: ${ALPHABRIDGE_IMAGE_PREFIX:-ghcr.io/andyg-0/alphabridge}-frontend:${ALPHABRIDGE_VERSION:-stable}
+    ports:
+      # Bind to 127.0.0.1 (ALPHABRIDGE_BIND=127.0.0.1) when a reverse proxy on this host terminates TLS.
+      - "${ALPHABRIDGE_BIND:-0.0.0.0}:${FRONTEND_PORT:-8088}:8080"
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Read-only MCP server for AI clients on this host (same image, same data). Token = ACCESS_TOKEN.
+  mcp:
+    <<: *backend
+    profiles: [mcp]
+    command: ["mcp", "--http"]
+    environment:
+      OPENSSL_armcap: "0"
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "5002"
+      ENABLE_SCHEDULER: "0"
+    ports:
+      - "127.0.0.1:${MCP_PUBLISH_PORT:-5002}:5002"
+    depends_on:
+      backend: { condition: service_healthy }
+
+  # Bundled Postgres. With this profile set DATABASE_URL=postgresql+psycopg://alphabridge:${POSTGRES_PASSWORD}@postgres/alphabridge
+  # in .env (the backend restarts until Postgres is ready), and back up with: docker compose exec postgres pg_dump -U alphabridge alphabridge > alphabridge.sql
+  postgres:
+    profiles: [postgres]
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: alphabridge
+      POSTGRES_DB: alphabridge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}  # set in .env; postgres refuses to initialise without it
+    volumes:
+      - alphabridge-pg:/var/lib/postgresql/data
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alphabridge -d alphabridge"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  alphabridge-data:
+  alphabridge-pg:
