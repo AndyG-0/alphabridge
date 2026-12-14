@@ -18,7 +18,8 @@ from dataclasses import dataclass
 
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 SUBJECT_RE = re.compile(r"^(?P<type>[a-z]+)(?:\((?P<scope>[^)]*)\))?(?P<bang>!)?: (?P<desc>.+)$")
-FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE: ?(.*)", re.MULTILINE | re.DOTALL)
+# The note runs to the next blank line or git trailer (e.g. "Co-Authored-By: ...", "Refs #12").
+FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE: ?(.*?)(?=\n\s*\n|\n[A-Za-z][\w-]*(?:: | #)|\Z)", re.MULTILINE | re.DOTALL)
 FIRST_VERSION = (0, 1, 0)
 SECTIONS = [  # (heading, commit types); types not listed (ci, test, chore, refactor, style) are left out of the notes
     ("Features", {"feat"}),

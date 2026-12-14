@@ -43,6 +43,12 @@ def test_breaking_footer_counts_and_explicit_version_must_be_newer():
         rp.next_version((1, 0, 0), commits, "huge")
 
 
+def test_breaking_note_stops_at_trailers_and_blank_lines():
+    body = "Why.\n\nBREAKING CHANGE: move the volume\nto /data.\nCo-Authored-By: A <a@example.invalid>\nRefs #3"
+    assert C("c" * 40, "feat!: x", body).breaking_note == "move the volume to /data."
+    assert C("c" * 40, "feat: x", "BREAKING-CHANGE: one\n\nMore prose").breaking_note == "one"
+
+
 def test_release_notes_group_by_type_and_hide_internal_changes():
     commits = [
         C("1" * 40, "feat(deploy)!: server install", "BREAKING CHANGE: mount the volume at /data"),
