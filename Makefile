@@ -6,7 +6,7 @@ BE    := cd backend && . .venv/bin/activate &&
 FE    := cd frontend &&
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lock lock-check dev test test-be test-fe cov lint fmt typecheck audit deadcode e2e check ci hooks clean
+.PHONY: help setup lock lock-check dev test test-be test-fe cov lint fmt typecheck audit deadcode e2e check ci hooks release clean
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -68,6 +68,9 @@ check: lock-check lint typecheck cov audit ## what CI runs
 	$(FE) npm run build --silent
 
 ci: check
+
+release: ## cut a stable release from main (BUMP=auto|patch|minor|major|X.Y.Z; previews and asks first)
+	scripts/release.sh $(or $(BUMP),auto)
 
 hooks: ## install git pre-commit hooks
 	$(VENV)/bin/pre-commit install --install-hooks

@@ -1,0 +1,29 @@
+# Rebuild and re-push an existing stable release, e.g. to pick up a base-image security fix. Same source, new image digest.
+name: Republish release
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Release tag, e.g. v0.3.1", required: true, type: string }
+      floating: { description: "Also move X.Y, X, stable and latest (only for the newest release)", required: true, type: boolean, default: true }
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs: { version: "${{ steps.v.outputs.version }}" }
+    steps:
+      - id: v
+        env: { TAG: "${{ inputs.tag }}" }
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must look like vX.Y.Z"; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+  images:
+    needs: resolve
+    permissions: { contents: read, packages: write, id-token: write, attestations: write }
+    uses: ./.github/workflows/images.yml
+    with:
+      channel: stable
+      version: ${{ needs.resolve.outputs.version }}
+      ref: ${{ inputs.tag }}
+      floating: ${{ inputs.floating }}

@@ -1,0 +1,105 @@
+# Reusable: build, scan, push and attest both images for one channel. Called by ci.yml (edge), release.yml (stable)
+# and republish.yml. Tags: see docs/releasing.md.
+name: Images
+on:
+  workflow_call:
+    inputs:
+      channel: { type: string, required: true, description: "edge | stable" }
+      version: { type: string, required: false, default: "", description: "stable: X.Y.Z (required); edge: ignored" }
+      ref: { type: string, required: false, default: "", description: "git ref to build (default: the triggering commit)" }
+      floating: { type: boolean, required: false, default: true, description: "stable: also move X.Y, X, stable and latest" }
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write, id-token: write, attestations: write }
+    strategy:
+      fail-fast: false
+      matrix: { image: [backend, frontend] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.ref || github.sha }}", fetch-depth: 0 }   # full history: edge versions use the last tag
+      - id: vars
+        env: { CHANNEL: "${{ inputs.channel }}", VERSION: "${{ inputs.version }}", IMAGE: "${{ matrix.image }}" }
+        run: |
+          case "$CHANNEL" in edge|stable) ;; *) echo "::error::channel must be edge or stable"; exit 1 ;; esac
+          sha=$(git rev-parse HEAD)
+          if [ "$CHANNEL" = stable ]; then
+            [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::stable needs version X.Y.Z, got '$VERSION'"; exit 1; }
+            app_version="$VERSION"
+          else
+            # Last released version plus build metadata, e.g. 0.3.0+edge.1a2b3c4 (both images get the same string).
+            last=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || echo v0.0.0)
+            app_version="${last#v}+edge.${sha:0:7}"
+          fi
+          {
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-${IMAGE}"   # GHCR names must be lowercase (the owner is AndyG-0)
+            echo "sha=$sha"
+            echo "short=${sha:0:7}"
+            echo "app_version=$app_version"
+            echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "major_ok=$([ "${VERSION%%.*}" != 0 ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.vars.outputs.image }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=edge,enable=${{ inputs.channel == 'edge' }}
+            type=raw,value=edge-${{ steps.vars.outputs.short }},enable=${{ inputs.channel == 'edge' }}
+            type=raw,value=sha-${{ steps.vars.outputs.sha }},enable=${{ inputs.channel == 'edge' }}
+            type=semver,pattern={{version}},value=v${{ inputs.version }},enable=${{ inputs.channel == 'stable' }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ inputs.version }},enable=${{ inputs.channel == 'stable' && inputs.floating }}
+            type=semver,pattern={{major}},value=v${{ inputs.version }},enable=${{ inputs.channel == 'stable' && inputs.floating && steps.vars.outputs.major_ok == 'true' }}
+            type=raw,value=stable,enable=${{ inputs.channel == 'stable' && inputs.floating }}
+            type=raw,value=latest,enable=${{ inputs.channel == 'stable' && inputs.floating }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.vars.outputs.app_version }}
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      # Scan the amd64 build before anything is pushed.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.image }}
+          platforms: linux/amd64
+          load: true
+          tags: scan/${{ matrix.image }}:${{ steps.vars.outputs.short }}
+          build-args: |
+            APP_VERSION=${{ steps.vars.outputs.app_version }}
+            GIT_SHA=${{ steps.vars.outputs.sha }}
+            BUILD_DATE=${{ steps.vars.outputs.date }}
+            RELEASE_CHANNEL=${{ inputs.channel }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { image-ref: "scan/${{ matrix.image }}:${{ steps.vars.outputs.short }}", severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.image }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.vars.outputs.app_version }}
+            GIT_SHA=${{ steps.vars.outputs.sha }}
+            BUILD_DATE=${{ steps.vars.outputs.date }}
+            RELEASE_CHANNEL=${{ inputs.channel }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+          sbom: true
+          provenance: mode=max
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.vars.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Summary
+        env: { TAGS: "${{ steps.meta.outputs.tags }}", DIGEST: "${{ steps.build.outputs.digest }}" }
+        run: |
+          { echo "### ${{ matrix.image }} (${{ inputs.channel }} ${{ steps.vars.outputs.app_version }})"; echo '```'; echo "$TAGS"; echo "digest $DIGEST"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

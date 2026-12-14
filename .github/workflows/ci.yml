@@ -106,3 +106,12 @@ jobs:
           docker run -d --name ab -p 5000:5000 -e ACCESS_TOKEN="$(openssl rand -hex 32)" -e APP_SECRET="$(openssl rand -hex 32)" -e ENABLE_SCHEDULER=0 -e DATABASE_URL=sqlite:////tmp/ab.db alphabridge-backend:ci
           for _ in $(seq 1 30); do curl -fs localhost:5000/api/health && exit 0; sleep 2; done
           docker logs ab; exit 1
+
+  # Every green push to main publishes the edge channel (ghcr.io/<owner>/alphabridge-{backend,frontend}:edge).
+  publish-edge:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [pre-commit, backend, migrations, frontend, e2e, docker]
+    permissions: { contents: read, packages: write, id-token: write, attestations: write }
+    uses: ./.github/workflows/images.yml
+    with:
+      channel: edge
