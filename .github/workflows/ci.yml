@@ -5,7 +5,7 @@ on:
     branches: [main]
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}  # never cut a main run (and its edge publish) short
 permissions:
   contents: read
 
