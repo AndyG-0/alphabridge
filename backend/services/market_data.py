@@ -9,6 +9,7 @@ import requests
 
 import db
 from models import MarketCache
+from services import synthetic_market
 from services.cash_optimizer import MarketInputs
 
 SECTOR_ETFS = ["XLK", "XLV", "XLI", "XLE", "XLF", "SMH", "XLY", "XLP", "XLU"]
@@ -49,6 +50,8 @@ def get_closes(symbol: str, period: str = "2y", ttl: int = 6 * 3600) -> list[flo
     hit = cache_get(key, ttl)
     if hit is not None:
         return hit
+    if synthetic_market.enabled():
+        return synthetic_market.closes(symbol, period)
     import yfinance as yf
 
     _throttle()
@@ -81,6 +84,8 @@ def get_fundamentals(symbol: str, ttl: int = 24 * 3600) -> dict:
     hit = cache_get(key, ttl)
     if hit is not None:
         return hit
+    if synthetic_market.enabled():
+        return synthetic_market.fundamentals(symbol)
     import yfinance as yf
 
     _throttle()
@@ -141,6 +146,8 @@ def get_fund_lookthrough(symbol: str, ttl: int = 7 * 24 * 3600) -> dict:
     hit = cache_get(key, ttl)
     if hit is not None and (any(hit.values()) or cache_get(key, MISS_TTL) is not None):
         return hit
+    if synthetic_market.enabled():
+        return synthetic_market.fund_lookthrough(symbol)
     out: dict = {"top_holdings": {}, "sectors": {}, "asset_mix": {}}
     try:
         import yfinance as yf
@@ -170,6 +177,8 @@ def get_etf_holdings(symbol: str, ttl: int = 7 * 24 * 3600) -> dict[str, float]:
     hit = cache_get(key, ttl)
     if hit or (hit is not None and cache_get(key, MISS_TTL) is not None):
         return hit
+    if synthetic_market.enabled():
+        return synthetic_market.etf_holdings(symbol)
     out: dict[str, float] = {}
     try:
         import yfinance as yf
@@ -185,6 +194,8 @@ def get_etf_holdings(symbol: str, ttl: int = 7 * 24 * 3600) -> dict[str, float]:
 
 
 def _fred_latest(series: str, api_key: str, n: int = 1) -> list[float]:
+    if synthetic_market.enabled():
+        raise RuntimeError("FRED is not called with synthetic market data")
     _throttle()
     r = requests.get(
         "https://api.stlouisfed.org/fred/series/observations",
@@ -202,7 +213,7 @@ def macro_snapshot(fred_key: str = "", ttl: int = 3600) -> dict:
     hit = cache_get(key, ttl)
     if hit is not None:
         return hit
-    notes = []
+    notes = [synthetic_market.NOTE] if synthetic_market.enabled() else []
     tbill = ten = vix = cpi = None
     if fred_key:
         try:
@@ -253,6 +264,8 @@ def sector_strength(ttl: int = 6 * 3600) -> list[dict]:
 
 def edgar_filing_context(ticker: str, identity: str, max_chars: int = 12000) -> dict:
     """Latest 10-K risk factors + MD&A text and filing citation via edgartools."""
+    if synthetic_market.enabled():
+        return synthetic_market.edgar_filing_context(ticker)
     from edgar import Company, set_identity
 
     set_identity(identity)
@@ -283,6 +296,8 @@ def edgar_filing_context(ticker: str, identity: str, max_chars: int = 12000) -> 
 
 def insider_transactions(ticker: str, identity: str, limit: int = 25) -> list[dict]:
     """Recent Form 4 open-market rows [{date, insider, code, shares, price}] via edgartools. Any parse problem returns what was read."""
+    if synthetic_market.enabled():
+        return []
     from edgar import Company, set_identity
 
     set_identity(identity)
