@@ -1,5 +1,6 @@
 """Preview copies (claude-queue): the demo seed, synthetic market data and the .preview/ contract."""
 
+import json
 import tomllib
 from pathlib import Path
 
@@ -165,6 +166,14 @@ def test_preview_contract_matches_the_app():
 
     assert env["ACCESS_TOKEN"] in contract["login"]
     assert production_config_problems(env["ACCESS_TOKEN"], env["APP_SECRET"].replace("${PREVIEW_ID}", "1")) == []
+    # the e2e gate: a service `up` never starts, built from preview-e2e/, signing in with the same demo token
+    assert contract["e2e"].split(":", 1)[0] == "e2e"
+    e2e = services["e2e"]
+    assert e2e["profiles"] == ["e2e"] and e2e["build"]["context"] == "../preview-e2e"
+    assert e2e["environment"]["BASE_URL"] == "${PREVIEW_URL_FRONTEND}"
+    assert f"'{env['ACCESS_TOKEN']}'" in (ROOT / "preview-e2e" / "tests" / "smoke.spec.ts").read_text()
+    pinned = json.loads((ROOT / "preview-e2e" / "package.json").read_text())["devDependencies"]["@playwright/test"]
+    assert f"playwright:v{pinned}-noble@sha256:" in (ROOT / "preview-e2e" / "Dockerfile").read_text()
     # nothing in the preview may reach real accounts or keys
     for svc in services.values():
         assert "ports" not in svc and "env_file" not in svc
