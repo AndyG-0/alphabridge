@@ -1,0 +1,15 @@
+# Per-PR preview contract for claude-queue (rules: its runner.py parse_preview_contract / lint_preview).
+# The runner builds .preview/compose.yaml, publishes the exposed port on the server, waits for health_path,
+# then runs `seed`. Only the demo profile is meant to be used: fake household, synthetic market data, no keys.
+entry = "frontend"
+# Includes the first image build on the server (npm ci + vite build, Python wheels).
+startup_timeout_s = 600
+# Seeds the fictional household only into an unused database; never touches data changed in the app.
+seed = "backend: python -m preview_seed"
+login = "Access token (unlock screen): alphabridge-preview-demo-access-token. Fictional household, synthetic market data"
+
+# nginx serves the UI and proxies /api to the backend, so one URL covers both. /api/health answers 200
+# only once nginx can reach a migrated, running backend.
+[expose.frontend]
+port = 8080
+health_path = "/api/health"

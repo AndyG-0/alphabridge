@@ -10,6 +10,20 @@ make hooks      # pre-commit (lint, secrets, private data) and pre-push (types, 
 
 Demo data: `cd backend && python -m seed`. Build the container stack from source with `podman compose up --build`.
 
+## Preview copies
+Each PR can be started as a throwaway preview by the owner's homelab runner (claude-queue). How it starts lives in
+`.preview/`: `compose.yaml` (the production stack minus published ports, `.env`, host paths, the scheduler and the
+Postgres/MCP profiles) and `preview.toml` (the exposed frontend on 8080, health check `/api/health`, the seed and
+the demo login). If a PR changes how the app starts (services, env vars, Dockerfiles), update `.preview/` in the
+same PR and check it with `python3 <claude-queue>/scripts/preview-lint.py .`.
+
+Previews use the `demo` profile only: the fictional household from `seed.py`, loaded by `python -m preview_seed`
+(it refuses to run without `PREVIEW_PROFILE`, and only seeds an unused database, so re-running it never overwrites
+changes made in the app), and `MARKET_DATA_SOURCE=synthetic`, which makes `services/market_data.py` return
+deterministic fake prices, fundamentals and macro data instead of calling Yahoo, FRED or SEC EDGAR. No LLM,
+SimpleFIN or notification keys are configured. The access token is a fixed demo value printed on the PR; never
+put real keys, accounts or statements into a preview.
+
 ## Before opening a PR
 - `make check` runs exactly what CI runs.
 - Follow the core laws in `CLAUDE.md`:

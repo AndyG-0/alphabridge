@@ -1,0 +1,60 @@
+# Throwaway PR preview, started by claude-queue (see preview.toml). Mirrors deploy/compose.yaml, minus what a
+# preview must not have: published ports, env_file/.env, host paths, the scheduler, Postgres/MCP profiles and any
+# outbound calls to market-data, SEC, LLM, bank-sync or notification services. The runner adds ports, CPU/memory
+# caps, no-new-privileges and a per-preview network.
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  init: true
+
+services:
+  backend:
+    <<: *hardening
+    build:
+      context: ../backend
+      args:
+        RELEASE_CHANNEL: preview
+    environment:
+      # The image sets ALPHABRIDGE_ENV=production, so the secret guard still runs. Both values are demo-only:
+      # the token is printed on the PR, and the secret differs per preview.
+      ACCESS_TOKEN: alphabridge-preview-demo-access-token
+      APP_SECRET: alphabridge-preview-app-secret-${PREVIEW_ID}
+      PREVIEW_PROFILE: ${PREVIEW_PROFILE}
+      INSTANCE_NAME: preview-${PREVIEW_ID}
+      # Deterministic fake prices, fundamentals and macro data instead of Yahoo, FRED and SEC EDGAR.
+      MARKET_DATA_SOURCE: synthetic
+      # litellm otherwise downloads its model-cost map from GitHub at import time.
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      ENABLE_SCHEDULER: "0"
+      TRUST_PROXY: "1"
+      LOG_FORMAT: text
+      # The first page load fires many requests before the token is entered; with a token printed on the PR,
+      # the failed-auth lockout (default 10 per minute) would only lock the reviewer out.
+      AUTH_MAX_FAILURES: "500"
+    volumes:
+      - data:/data
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.start", "health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
+  frontend:
+    <<: *hardening
+    build:
+      context: ../frontend
+      args:
+        RELEASE_CHANNEL: preview
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  data:
