@@ -24,6 +24,24 @@ deterministic fake prices, fundamentals and macro data instead of calling Yahoo,
 SimpleFIN or notification keys are configured. The access token is a fixed demo value printed on the PR; never
 put real keys, accounts or statements into a preview.
 
+After the seed, the runner runs the smoke suite in `preview-e2e/` (Playwright, Chromium only) on demo previews:
+`compose run --rm --no-deps e2e npx playwright test`, with `BASE_URL` set to the preview URL. A preview keeps its
+data across commits, so the tests read the seeded household by name, create what they change under unique names
+and clean up; never make them count rows or expect a fresh database. The `@playwright/test` version in
+`preview-e2e/package.json` must match the `mcr.microsoft.com/playwright` tag in `preview-e2e/Dockerfile`.
+
+Run it against a local demo copy:
+
+```sh
+export PREVIEW_ID=local PREVIEW_PROFILE=demo PREVIEW_URL_FRONTEND=http://frontend:8080
+printf 'services:\n  frontend:\n    ports: ["127.0.0.1:18100:8080"]\n' > /tmp/preview-ports.yaml
+docker compose -p ab-preview -f .preview/compose.yaml -f /tmp/preview-ports.yaml up -d --build --wait
+docker compose -p ab-preview -f .preview/compose.yaml exec backend python -m preview_seed
+docker compose -p ab-preview -f .preview/compose.yaml run --rm --no-deps --build e2e npx playwright test
+# or with Playwright on the host: cd preview-e2e && npm ci && npx playwright install chromium && BASE_URL=http://127.0.0.1:18100 npx playwright test
+docker compose -p ab-preview -f .preview/compose.yaml down -v
+```
+
 ## Before opening a PR
 - `make check` runs exactly what CI runs.
 - Follow the core laws in `CLAUDE.md`:

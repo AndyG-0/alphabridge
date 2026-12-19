@@ -56,5 +56,16 @@ services:
       timeout: 5s
       retries: 6
 
+  # Smoke tests (preview-e2e/). Never started by `up`: the runner runs it once after the seed, on the demo
+  # profile only, with `compose run --rm --no-deps`. It reaches the app like a browser does, at the preview URL.
+  e2e:
+    profiles: ["e2e"]
+    build:
+      context: ../preview-e2e
+    environment:
+      BASE_URL: ${PREVIEW_URL_FRONTEND}
+    init: true
+    tmpfs: [/tmp]
+
 volumes:
   data:

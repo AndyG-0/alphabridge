@@ -6,6 +6,9 @@ entry = "frontend"
 startup_timeout_s = 600
 # Seeds the fictional household only into an unused database; never touches data changed in the app.
 seed = "backend: python -m preview_seed"
+# Smoke suite (preview-e2e/), run after the seed on demo previews; about a minute once the image is built.
+e2e = "e2e: npx playwright test"
+e2e_timeout_s = 600
 login = "Access token (unlock screen): alphabridge-preview-demo-access-token. Fictional household, synthetic market data"
 
 # nginx serves the UI and proxies /api to the backend, so one URL covers both. /api/health answers 200
