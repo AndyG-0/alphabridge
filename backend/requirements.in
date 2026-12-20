@@ -19,7 +19,7 @@ python-multipart
 requests
 mcp>=2,<3
 pillow
-filelock>=4.2.1  # transitive (huggingface/litellm); pinned for CVE fixes
+filelock>=4.6.1  # transitive (huggingface/litellm); pinned for CVE fixes
 boto3
 psycopg[binary]>=3.2  # DATABASE_URL=postgresql+psycopg://... (the documented Postgres swap)
 tzdata  # zoneinfo data for TZ in slim images
