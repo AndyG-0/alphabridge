@@ -320,12 +320,10 @@ botocore==1.45.5 \
     #   -c requirements.txt
     #   boto3
     #   s3transfer
-cachecontrol[filecache]==0.15.0 \
+cachecontrol==0.15.0 \
     --hash=sha256:10b7ab4387355ad9361d5b89bc0f6758e48099017be173241c4e0f20d9e1dad2 \
     --hash=sha256:52157b539eb64d85c8c793660e86cf05cf95fad7b98c8ef6846e4a0ddffdb193
-    # via
-    #   cachecontrol
-    #   pip-audit
+    # via pip-audit
 cachetools==7.3.6 \
     --hash=sha256:19ffdb620f3bca019c2d504537644053200307889a2da225ce7bc1ab769ab309 \
     --hash=sha256:93d62f8014df81de88139ebf3dff42534e0d448f69369d1817d9f4eca11f0162
@@ -637,7 +635,15 @@ click==8.5.1 \
     #   huggingface-hub
     #   litellm
     #   uvicorn
-coverage[toml]==7.18.0 \
+colorama==0.4.6 ; sys_platform == 'win32' \
+    --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
+    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
+    # via
+    #   -c requirements.txt
+    #   bandit
+    #   pytest
+    #   tqdm
+coverage==7.18.0 \
     --hash=sha256:019291ddc4e663c4e3c9ca2e93b4928333d117019c9760b827b287dd8f88e1c2 \
     --hash=sha256:041b7da73462294b32e63d85556a58f28465e3b5b368069553d3e4f5414852e6 \
     --hash=sha256:04551c389f9941280d58ca7b43fb81c9be68e50e91d6fe020ec0196a69b82b4e \
@@ -883,7 +889,7 @@ execnet==2.1.2 \
     --hash=sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd \
     --hash=sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec
     # via pytest-xdist
-fastuuid==0.14.0 \
+fastuuid==0.14.0 ; python_full_version < '3.15' \
     --hash=sha256:05a8dde1f395e0c9b4be515b7a521403d1e8349443e7641761af07c7ad1624b1 \
     --hash=sha256:0737606764b29785566f968bd8005eace73d3666bd0862f33a760796e26d1ede \
     --hash=sha256:089c18018fdbdda88a6dafd7d139f8703a1e7c799618e33ea25eb52503d28a11 \
@@ -1161,7 +1167,7 @@ h2==4.4.1 \
     # via
     #   -c requirements.txt
     #   httpx
-hf-xet==1.8.2 \
+hf-xet==1.8.2 ; platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' \
     --hash=sha256:30366e18f5d4e44ebaf229371014cb49e40dc96797671ee409ec8f2d9ce58dc3 \
     --hash=sha256:314b8ad7f03acfa754cbe42f4e3776da9b5f5e53ee833a5de529ed098cceaaa2 \
     --hash=sha256:37ca99065226ae1795d51108603d3b7822e2f95b6e643aa10a10ab59d0704802 \
@@ -1194,13 +1200,13 @@ httpcore==1.0.9 \
     # via
     #   -c requirements.txt
     #   httpx
-httpcore2==2.18.1 \
+httpcore2==2.18.1 ; sys_platform != 'emscripten' \
     --hash=sha256:102fedc5041ea203b7776445c5a3a41566d8225b030a4bb33cd9c7486645cd5e \
     --hash=sha256:7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252
     # via
     #   -c requirements.txt
     #   httpx2
-httpx[http2]==0.29.0 \
+httpx==0.29.0 \
     --hash=sha256:6734dcf742ced6e8018e45d3f9f7728975b6b3e1085a24f3e2c056069d858bd1 \
     --hash=sha256:700928ee6c1f4213795e67c47eba8f8553639069fea89199f71d654e38edc593
     # via
@@ -1216,7 +1222,13 @@ httpx2==2.18.1 \
     #   huggingface-hub
     #   mcp
     #   openai
-httpxthrottlecache[httpx2]==0.7.0 \
+httpx2-jsfetch==1.0 ; sys_platform == 'emscripten' \
+    --hash=sha256:70a0e3eabfef7cce5ad9c629f7d01ca05e418f586646f4ddf14782e4c1454c60 \
+    --hash=sha256:cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32
+    # via
+    #   -c requirements.txt
+    #   httpx2
+httpxthrottlecache==0.7.0 \
     --hash=sha256:3ed3510c437a4df01d5b49385c2c7f8abf3c2ed7a29f4c9e60277caf156bb08c \
     --hash=sha256:dcfc2b80e2c3e95491aa0a5ff9e5adeb880606f14fa0a60ce68e27511aa7b972
     # via
@@ -1493,7 +1505,7 @@ jsonschema-specifications==2025.9.1 \
     # via
     #   -c requirements.txt
     #   jsonschema
-librt==0.17.0 \
+librt==0.17.0 ; platform_python_implementation != 'PyPy' \
     --hash=sha256:0025ba147ad6b9fce960fd1cdbd6874fc2b6b2b423deeee16e1ed4319b490bde \
     --hash=sha256:002d5eecaa87785f768d8149827a433829c81b94739925b7d56212a791dc912f \
     --hash=sha256:00bca40134bec8887a05a46188c160994414231fa5fce63a9695e0fe6120ab8e \
@@ -2643,6 +2655,10 @@ pillow==13.0.0 \
     #   -c requirements.txt
     #   -r requirements.in
     #   pdfplumber
+pip==26.3.1 \
+    --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb \
+    --hash=sha256:ee241985dd691cdaad474d27452e5014a546fb24b174c8b6419f8b77792c6a79
+    # via pip-api
 pip-api==0.0.35 \
     --hash=sha256:14dea05d7b3b68f4c7582213e3ae8932bbba8e1f754bf06b95263d5fa6ab4363 \
     --hash=sha256:66990d0da25378555cbb538db79384bab92d4617c6350dfd7a2126ba2a3a9894
@@ -2829,13 +2845,13 @@ protobuf==7.37.0 \
     # via
     #   -c requirements.txt
     #   yfinance
-psycopg[binary]==3.3.10 \
+psycopg==3.3.10 \
     --hash=sha256:29583a16c32c3472839df753e4297ce1b02511b3b0204d7f8e90c53de6a1d972 \
     --hash=sha256:a0c6910e905c0bf28ece8a5c6374ecacdb21c32938dc376090add4b59b433440
     # via
     #   -c requirements.txt
     #   -r requirements.in
-psycopg-binary==3.3.10 \
+psycopg-binary==3.3.10 ; implementation_name != 'pypy' \
     --hash=sha256:01925fafcb837c7cd85863918c691f7dd38cabeda33ca68dc555c129591e2887 \
     --hash=sha256:0337fd690ffd6f1ed4086b4f5325cc93079f477ebf802321f41df5a84843745d \
     --hash=sha256:06519a1c0f5a4247212aca50c87572a8152e00dd2886d010ddd45d97d0528701 \
@@ -2963,7 +2979,7 @@ pyarrow==26.0.1 \
     # via
     #   -c requirements.txt
     #   edgartools
-pycparser==3.12 \
+pycparser==3.12 ; implementation_name != 'PyPy' \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
     --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
     # via
@@ -3138,7 +3154,7 @@ pygments==2.21.0 \
     #   -c requirements.txt
     #   pytest
     #   rich
-pyjwt[crypto]==2.15.1 \
+pyjwt==2.15.1 \
     --hash=sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193 \
     --hash=sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8
     # via
@@ -3229,6 +3245,31 @@ pytz==2026.6 \
     # via
     #   -c requirements.txt
     #   yfinance
+pywin32==312 ; sys_platform == 'win32' \
+    --hash=sha256:02ebca0f0242b75292e218065004310d6a477407c09fa449bfe4f6022bc0c0fc \
+    --hash=sha256:17948aeadbdb091f0ced6ef0841620794e68327b94ee415571c1203594b7215c \
+    --hash=sha256:3020656e34f1cf7faeb7bccd2b84653a607c6ff0c55ada85e6487d61716deabd \
+    --hash=sha256:59aba5d5940842075343a5ddc6b11f1cdf0d1567fe745290359dfbcc7c2eb831 \
+    --hash=sha256:5c1fbe4a937a73ae9297384a3da38518cbc694c68ad8a809b2e19acd350f03ed \
+    --hash=sha256:5dbc35d2b5320dc07f25fa31269cfb767471002b17de5eb067d03da68c7cb2db \
+    --hash=sha256:6017c58e12f6809fbb0555b75df144c2922a9ffd18e4b9b5afa863b6c1a9d950 \
+    --hash=sha256:772235332b5d1024c696f11cea1ae4be7930f0a8b894bb43db14e3f435f1ff7e \
+    --hash=sha256:7a27df850933d16a8eabfbaeb73d52b273e2da667f80d70b01a89d1f6828d02c \
+    --hash=sha256:9fce94568364e0155e6dfb781ac5d95903be8baf28670632beab1b523f300daa \
+    --hash=sha256:a4dd3a848290ef724347b19f301045831d8e802fa4464f491b98b1e0a081432e \
+    --hash=sha256:a77a90fbb6881238d2ca9c6fd797b25817f3768fe78d214a90137ff055a75f5b \
+    --hash=sha256:a8597d28f267b39074aef51fa593530082b39cbe5a074226096857b1fed2dfb9 \
+    --hash=sha256:b2200a054ca6d6625c4842fc56a4976a4b47f96b73dbe5538c3f813a80359f47 \
+    --hash=sha256:b457f6d628a47e8a7346ce22acb7e1a46a4a78b52e1d17e1af56871bd19a93bc \
+    --hash=sha256:c2f03a0f73f804a13c2735b99392b0cd426bb4f2c4d0178e5ac966a0f21618d5 \
+    --hash=sha256:c53e878d15a1c44788082bfe712a905433473aa38f86375b7cf8b45e3acbaaf9 \
+    --hash=sha256:d11417d84412f859b722fad0841b3614459ed0047f7542d8362e77884f6b6e8a \
+    --hash=sha256:d620900033cc7531e50727c3c8333091df5dd3ffe6d68cdca38c03f5821408d5 \
+    --hash=sha256:dab4f65ac9c4e48400a2a0530c46c3c579cd5905ecd11b80692373915269208b \
+    --hash=sha256:dc90147579a905b8635e1b0ec6514967dcb07e6e0d9c42f1477feef14cac23bb
+    # via
+    #   -c requirements.txt
+    #   mcp
 pyyaml==6.0.4 \
     --hash=sha256:070c22b6f490d6cc30912be9fb9ab1af9c752769b39b53616f6510c3f038ee6a \
     --hash=sha256:0a3a351f04dc124f9357512bdb80ac37cd1750cf1371da33e7cbb96d80ac865f \
@@ -4173,6 +4214,9 @@ tzdata==2026.6 \
     # via
     #   -c requirements.txt
     #   -r requirements.in
+    #   pandas
+    #   psycopg
+    #   tzlocal
 tzlocal==5.4.5 \
     --hash=sha256:ba976898bad27945178c9ca25c222c19e322b30c10342b9f40b46714f70d2d5f \
     --hash=sha256:ecab534f6d65d9deb4c4ea52c121ab6dd5958e9b878e71dcb102578269752454
@@ -4188,7 +4232,7 @@ urllib3==2.8.0 \
     #   requests
     #   responses
     #   types-requests
-uvicorn==0.56.0 \
+uvicorn==0.56.0 ; sys_platform != 'emscripten' \
     --hash=sha256:060a22a20146effda0dc29a84b500504a5645f357b796f2e53c075b39c3ca440 \
     --hash=sha256:978b4f27e7959078085df9213cc290aa1e3eb03de47dbee9dc3522dbd861827d
     # via
