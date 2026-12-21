@@ -1,7 +1,7 @@
 // Offline shell. Only the app's own static files are cached; API responses (financial data) never are.
 // The build step (see vite.config.ts) replaces BUILD_ID and PRECACHE so every release gets its own cache and old ones are deleted.
 const BUILD_ID = '__BUILD_ID__'
-const PRECACHE = /*PRECACHE_START*/ ['/', '/offline.html', '/icon.svg', '/manifest.json'] /*PRECACHE_END*/
+const PRECACHE = /*PRECACHE_START*/ ['/', '/offline.html', '/icon.svg', '/manifest.json', '/theme-init.js'] /*PRECACHE_END*/
 const CACHE = `ab-shell-${BUILD_ID}`
 
 self.addEventListener('install', (e) => {
