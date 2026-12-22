@@ -36,6 +36,7 @@ Account balances and holdings, liabilities, birth dates, uploaded statements, LL
 - The auth rate limiter is in-process and per client address; behind a proxy that does not set `X-Forwarded-For` every client looks identical. gunicorn is pinned to one worker so the counters are consistent.
 - No TLS termination or HSTS in the bundled nginx (add at your reverse proxy).
 - The SQLite file is not encrypted at rest; use disk encryption on the host.
+- pip-audit skips the advisories listed in `backend/pip-audit-ignore.toml`. That's only for advisories with no fixed release. Each entry is timeboxed to at most 90 days, and `scripts/pip_audit.py` fails the audit once an entry passes its `until` date. When a fix ships, run `make lock UPGRADE=1` and delete the entry.
 - Uploaded statements are sent to the configured LLM provider when the vision/LLM fallback runs. Choose a provider whose data terms you accept, or use a local model (Ollama).
 
 ## Reporting

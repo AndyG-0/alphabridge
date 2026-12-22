@@ -1,0 +1,42 @@
+# Advisories that pip-audit may skip, read by scripts/pip_audit.py (`make audit` and the Security workflow).
+#
+# Only list an advisory that has no fixed release yet. Each entry is timeboxed: `until` is at most 90 days after
+# `added`, and once `until` has passed the audit fails again so someone has to revisit it. When a fixed version
+# ships, run `make lock UPGRADE=1` and delete the entry instead of moving the date.
+
+# orjson comes in only through edgartools; AlphaBridge doesn't import it. Upstream: unfixed as of 3.13.0.
+[[ignore]]
+id = "PYSEC-2026-4403"  # CVE-2026-111182, GHSA-8w9h-qcf8-jg86: loads() key-cache hash collision
+package = "orjson"
+added = 2026-12-22
+until = 2027-03-22
+reason = "No fixed orjson release; transitive via edgartools. Revisit by `until`."
+
+[[ignore]]
+id = "PYSEC-2026-4404"  # CVE-2026-111186, GHSA-gxwc-9pfr-x84p: dumps() list/tuple buffer overflow
+package = "orjson"
+added = 2026-12-22
+until = 2027-03-22
+reason = "No fixed orjson release; transitive via edgartools. Revisit by `until`."
+
+[[ignore]]
+id = "PYSEC-2026-4405"  # CVE-2026-111189, GHSA-xx49-6mph-j9xm: loads() of a released memoryview
+package = "orjson"
+added = 2026-12-22
+until = 2027-03-22
+reason = "No fixed orjson release; transitive via edgartools. Revisit by `until`."
+
+[[ignore]]
+id = "PYSEC-2026-4406"  # CVE-2026-120506, GHSA-x24x-6cph-g679: dumps() nested-array buffer overflow
+package = "orjson"
+added = 2026-12-22
+until = 2027-03-22
+reason = "No fixed orjson release; transitive via edgartools. Revisit by `until`."
+
+# Pillow is a direct dependency (scanned-document OCR); AlphaBridge never calls ImageMath.
+[[ignore]]
+id = "CVE-2026-137940"  # GHSA-rr9w-vmjp-9cg9: ImageMath INT32_MIN / -1 SIGFPE
+package = "pillow"
+added = 2026-12-22
+until = 2027-03-22
+reason = "No fixed Pillow release; only reachable through ImageMath, which the app doesn't use. Revisit by `until`."
