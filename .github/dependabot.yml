@@ -10,6 +10,11 @@ updates:
     schedule: { interval: weekly }
     commit-message: { prefix: "build(deps)" }
     groups: { npm: { patterns: ["*"] } }
+    ignore:
+      # typescript-eslint does not support TS 7 yet ("typescript-eslint does not support TS 7.0",
+      # see typescript-eslint/typescript-eslint#10940). Remove once it does.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule: { interval: weekly }
