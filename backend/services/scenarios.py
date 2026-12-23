@@ -12,10 +12,6 @@ from collections.abc import Callable
 SS_CUT_DEFAULT = 0.77  # share of scheduled Social Security still payable after a trust-fund shortfall (illustrative; verify against the Trustees Report)
 
 
-def preset_names() -> list[str]:
-    return list(PRESETS)
-
-
 def _retire_at(p, n=None):
     return {"target_retirement_age": float(n if n is not None else p.target_retirement_age + 2)}, 0.0
 

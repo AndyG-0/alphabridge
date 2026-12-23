@@ -26,11 +26,6 @@ from services import survivor as survivor_svc
 from services import withdrawal_strategies as ws
 from services import withdrawals as wd
 
-TIER_SPLITS = {  # share of satellite surplus per sleeve, by risk appetite (speculative share)
-    "compounders": lambda spec: 1 - spec,
-    "asymmetric": lambda spec: spec,
-}
-
 
 def allocate_surplus(surplus: float, risk_appetite: float) -> dict:
     spec = min(max(risk_appetite, 0.0), 1.0)
