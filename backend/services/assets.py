@@ -12,11 +12,14 @@ import json
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal, get_args
 
 from services import liabilities as liab_svc
 from services import real_estate
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "assets.json"
+AssetKind = Literal["PRIMARY_HOME", "VACATION_HOME", "RENTAL", "LAND", "VEHICLE", "BUSINESS", "OTHER"]
+KINDS: tuple[str, ...] = get_args(AssetKind)
 
 
 @lru_cache(maxsize=1)

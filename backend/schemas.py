@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from services import spending, state_rules
+from services import assets, coverage, spending, state_rules
 
 
 class OnboardingIn(BaseModel):
@@ -149,7 +149,7 @@ class AssetIn(BaseModel):
     """A physical asset. Rates left out (None) take the kind's default from data/assets.json."""
 
     name: str = Field(min_length=1, max_length=160)
-    kind: Literal["PRIMARY_HOME", "VACATION_HOME", "RENTAL", "LAND", "VEHICLE", "BUSINESS", "OTHER"] = "OTHER"
+    kind: assets.AssetKind = "OTHER"
     value: float = Field(0.0, ge=0)
     as_of: date | None = None  # None = today
     owner: Literal["SELF", "SPOUSE", "JOINT"] = "JOINT"
@@ -161,8 +161,6 @@ class AssetIn(BaseModel):
     sale_year: int | None = Field(None, ge=2000, le=2150)
 
     def with_defaults(self) -> dict:
-        from services import assets
-
         d = assets.defaults(self.kind)
         out = self.model_dump()
         for k in ("appreciation", "upkeep_pct", "selling_cost_pct"):
@@ -198,7 +196,7 @@ class PensionIn(BaseModel):
     covered_pay_annual: float | None = Field(None, ge=0)
 
 
-COVERAGE_CATEGORIES = "^(PRE_MEDICARE|MEDICARE_ADVANTAGE|MEDIGAP|DRUG|OTHER)$"
+COVERAGE_CATEGORIES = "^(" + "|".join(coverage.CATEGORIES) + ")$"
 
 
 class CoverageOptionIn(BaseModel):

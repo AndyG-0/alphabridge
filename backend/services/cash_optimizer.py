@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from services import quant_engine
+
 
 def _clamp(x, lo=0.0, hi=100.0):
     return max(lo, min(hi, x))
@@ -28,7 +30,7 @@ def deployment_score(m: MarketInputs) -> dict:
     Weights: real risk-free hurdle 30%, equity risk premium 40%, fear/drawdown 30%.
     """
     real_yield = m.tbill_3m - m.cpi_yoy
-    erp = 1.0 / m.sp500_pe - m.ten_year
+    erp = quant_engine.equity_risk_premium(m.sp500_pe, m.ten_year)
     # High real cash yield -> raises hurdle -> lowers score. Real yield -1%..+3%.
     s_real = 100 - _scale(real_yield, -0.01, 0.03)
     # ERP: -1% (expensive) .. +3% (cheap)
