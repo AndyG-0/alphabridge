@@ -51,7 +51,7 @@ typecheck: ## mypy + tsc
 
 audit: ## security scans (bandit, pip-audit, npm audit; hadolint/gitleaks/trivy when installed)
 	$(BE) bandit -q -r . -c pyproject.toml --severity-level medium
-	$(BE) pip-audit -r requirements.txt --progress-spinner off
+	$(BE) python ../scripts/pip_audit.py  # timeboxed ignores: backend/pip-audit-ignore.toml
 	$(FE) npm run audit --silent
 	@command -v hadolint >/dev/null && hadolint backend/Dockerfile frontend/Dockerfile || echo 'hadolint not installed: skipped (brew install hadolint)'
 	@command -v gitleaks >/dev/null && gitleaks detect --no-banner --redact || echo 'gitleaks not installed: skipped (brew install gitleaks)'

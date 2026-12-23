@@ -10,12 +10,9 @@ async function signedIn(page: Page) {
   await page.addInitScript((t) => localStorage.setItem('ab_token', t), TOKEN)
 }
 
-// Known, pre-existing: nginx's CSP (script-src 'self') blocks the inline theme script in frontend/index.html, so the
-// before-first-paint theme never runs. Matched by that script's hash only, so any other CSP violation still fails.
-// Remove this once the script moves to a file or the CSP allows its hash.
 // Expected: previews are plain HTTP on the server's LAN IP, so Chromium ignores nginx's COOP header and says so.
+// Nothing else is excused: any CSP violation (they surface as console errors) fails the page tests.
 const KNOWN_CONSOLE_ERRORS = [
-  'sha256-Mn2SOqAOc1PZK8jgicdxWBcmlfefJSv9ruhDIpNSUas=',
   "The Cross-Origin-Opener-Policy header has been ignored, because the URL's origin was untrustworthy",
 ]
 
@@ -71,6 +68,36 @@ for (const { path, text } of PAGES) {
     await expect(page.getByText(text).first()).toBeVisible()
     await page.waitForLoadState('networkidle')
     await expect(page.getByText(/^(Loading|Running 5,000)/)).toHaveCount(0, { timeout: 45_000 })
+    expect(errors).toEqual([])
+  })
+}
+
+for (const [saved, system] of [
+  ['light', 'dark'],
+  ['dark', 'light'],
+] as const) {
+  test(`the saved ${saved} theme is set before first paint (system prefers ${system})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: system })
+    await signedIn(page)
+    await page.addInitScript((t) => {
+      localStorage.setItem('ab-theme', t)
+      const w = window as unknown as { __themeAtBody?: string; __cspViolations: string[] }
+      w.__cspViolations = []
+      document.addEventListener('securitypolicyviolation', (e) => w.__cspViolations.push(`${e.violatedDirective} ${e.blockedURI}`))
+      // <body> can't be painted before it exists, so the theme on <html> at that moment is what the first paint uses
+      new MutationObserver((_, obs) => {
+        if (document.body) {
+          w.__themeAtBody = document.documentElement.dataset.theme ?? '(unset)'
+          obs.disconnect()
+        }
+      }).observe(document, { childList: true, subtree: true })
+    }, saved)
+    const errors = watchErrors(page)
+    await page.goto('/')
+    await expect(page.getByText('Safe Core (401k)')).toBeVisible()
+    expect(await page.evaluate(() => (window as unknown as { __themeAtBody?: string }).__themeAtBody)).toBe(saved)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', saved)
+    expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([])
     expect(errors).toEqual([])
   })
 }

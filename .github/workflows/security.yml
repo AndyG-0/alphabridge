@@ -29,7 +29,7 @@ jobs:
           cd backend && uv venv --python 3.12 && uv pip install -r requirements-dev.txt
           . .venv/bin/activate
           bandit -q -r . -c pyproject.toml --severity-level medium
-          pip-audit -r requirements.txt --progress-spinner off
+          python ../scripts/pip_audit.py
 
   node-deps:
     runs-on: ubuntu-latest

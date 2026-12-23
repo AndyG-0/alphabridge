@@ -21,7 +21,7 @@ function serviceWorkerManifest(): Plugin {
     },
     closeBundle() {
       const path = join(outDir, 'sw.js')
-      const list = ['/', '/offline.html', '/icon.svg', '/icon-maskable.svg', '/manifest.json', ...files]
+      const list = ['/', '/offline.html', '/icon.svg', '/icon-maskable.svg', '/manifest.json', '/theme-init.js', ...files]
       const src = readFileSync(path, 'utf8')
         .replace('__BUILD_ID__', Date.now().toString(36))
         .replace(/\/\*PRECACHE_START\*\/[\s\S]*?\/\*PRECACHE_END\*\//, JSON.stringify(list))
