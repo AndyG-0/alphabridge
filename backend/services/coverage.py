@@ -4,7 +4,6 @@ Pure math in today's dollars; `household.build_flows` applies health inflation. 
 (`CoverageOption.premium_by_year`), not in code, so no tax or program constants are held here."""
 
 MEDICARE_AGE = 65
-CATEGORIES = ("PRE_MEDICARE", "MEDICARE_ADVANTAGE", "MEDIGAP", "DRUG", "OTHER")
 MEDICARE_CATEGORIES = ("MEDICARE_ADVANTAGE", "MEDIGAP")
 
 

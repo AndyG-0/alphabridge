@@ -113,14 +113,6 @@ def _phase_name(m: SpendingModel, age: float) -> str:
     return name
 
 
-def to_nominal(real_values: list[float], inflation: float) -> list[float]:
-    return [v * (1 + inflation) ** i for i, v in enumerate(real_values)]
-
-
-def to_real(nominal_values: list[float], inflation: float) -> list[float]:
-    return [v / (1 + inflation) ** i for i, v in enumerate(nominal_values)]
-
-
 def template_names() -> list[str]:
     return list(_data()["event_templates"])
 

@@ -99,11 +99,3 @@ def test_send_email_logs_in_and_sends(app, monkeypatch):
     with app.app_context():
         notifier.send_email(notifier.get_config(), "subj", "body")
     assert log == [("connect", "smtp.x", 587), "tls", ("login", "me@x", "pw"), ("send", "subj", "you@x")]
-
-
-def test_format_stock_pitch():
-    r = SimpleNamespace(
-        symbol="AAA", recommended_action="BUY_SATELLITE", bull_case_md="b" * 900, quant_score=71.6, valuation_grade="A", growth_grade="B", moat_grade="C"
-    )
-    title, desc, kind, fields = notifier.format_stock_pitch(r)
-    assert title == "AAA: BUY SATELLITE" and len(desc) == 700 and kind == "buy" and fields[0] == ("Quant score", "72/100")

@@ -17,8 +17,6 @@ from services import liabilities as liab_svc
 from services import real_estate
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "assets.json"
-KINDS = ("PRIMARY_HOME", "VACATION_HOME", "RENTAL", "LAND", "VEHICLE", "BUSINESS", "OTHER")
-REAL_ESTATE_KINDS = ("PRIMARY_HOME", "VACATION_HOME", "RENTAL", "LAND")
 
 
 @lru_cache(maxsize=1)

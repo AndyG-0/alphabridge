@@ -67,12 +67,3 @@ def notify(title: str, description: str, kind: str = "info", fields=None) -> str
         except (OSError, smtplib.SMTPException) as e:
             errors.append(f"email: {e}")
     raise RuntimeError("; ".join(errors) or "No notification channel configured")
-
-
-def format_stock_pitch(r) -> tuple[str, str, str, list]:
-    return (
-        f"{r.symbol}: {r.recommended_action.replace('_', ' ')}",
-        (r.bull_case_md or "")[:700],
-        "buy" if r.recommended_action == "BUY_SATELLITE" else "info",
-        [("Quant score", f"{r.quant_score:.0f}/100"), ("Valuation", r.valuation_grade), ("Growth", r.growth_grade), ("Moat", r.moat_grade)],
-    )
