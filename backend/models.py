@@ -308,7 +308,7 @@ class Asset(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("user_profile.id"), default=current_user_id)
     name: Mapped[str] = mapped_column(String(160))
-    kind: Mapped[str] = mapped_column(String(20), default="OTHER")  # services/assets.KINDS
+    kind: Mapped[str] = mapped_column(String(20), default="OTHER")  # schemas.AssetIn.kind
     value: Mapped[float] = mapped_column(Float, default=0)  # current market value
     as_of: Mapped[date] = mapped_column(Date, default=date.today)
     owner: Mapped[str] = mapped_column(String(10), default="JOINT")  # SELF | SPOUSE | JOINT

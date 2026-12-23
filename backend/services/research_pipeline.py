@@ -58,8 +58,6 @@ DEFAULT_UNIVERSE = [
     "TSM",
 ]
 
-GRADES = ["A", "B", "C", "D", "F"]
-
 
 def screen_one(f: dict, closes: list[float]) -> dict | None:
     """Apply the deterministic quality/growth filters. Returns metrics dict with pass flag and 0-100 score."""

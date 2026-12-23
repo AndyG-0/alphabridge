@@ -20,7 +20,6 @@ from services import real_estate
 DATA = Path(__file__).resolve().parents[1] / "data" / "assets.json"
 AssetKind = Literal["PRIMARY_HOME", "VACATION_HOME", "RENTAL", "LAND", "VEHICLE", "BUSINESS", "OTHER"]
 KINDS: tuple[str, ...] = get_args(AssetKind)
-REAL_ESTATE_KINDS = ("PRIMARY_HOME", "VACATION_HOME", "RENTAL", "LAND")
 
 
 @lru_cache(maxsize=1)
