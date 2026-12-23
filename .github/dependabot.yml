@@ -19,6 +19,11 @@ updates:
     directories: [/backend, /frontend]
     schedule: { interval: weekly }
     commit-message: { prefix: "build(deps)" }
+    ignore:
+      # Stay on Python 3.12 (digest and patch updates still come through): CI, `make lock` and mypy target 3.12,
+      # so a newer image would run an untested Python. Remove when those move together with backend/Dockerfile.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
