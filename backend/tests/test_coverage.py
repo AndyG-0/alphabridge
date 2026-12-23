@@ -1,7 +1,9 @@
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
+from schemas import CoverageOptionIn
 from services import coverage as C
 from tests.test_household import _flows, _profile
 
@@ -124,3 +126,11 @@ def test_healthcare_plan_lists_comparison(client):
     client.post("/api/coverage-options", json=_payload(eligibility_min_age=0))
     d = client.get("/api/planner/healthcare?magi=60000").get_json()
     assert d["coverage_options"] and d["coverage_options"][0]["options"][0]["annual"] == pytest.approx(12 * 1616)
+
+
+def test_schema_categories_match_service_categories():
+    for cat in C.CATEGORIES:
+        assert CoverageOptionIn(name="x", category=cat).category == cat
+    with pytest.raises(ValidationError):
+        CoverageOptionIn(name="x", category="DENTAL")
+    assert set(C.MEDICARE_CATEGORIES) <= set(C.CATEGORIES)

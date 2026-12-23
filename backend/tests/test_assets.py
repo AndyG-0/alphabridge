@@ -4,9 +4,11 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import MetaData, Table, create_engine, text
 
 import db
+from schemas import AssetIn
 from services import assets as A
 from services import household as H
 from services import liabilities as L
@@ -284,3 +286,12 @@ def test_milestones_and_drift_ignore_real_assets():
     m = networth.milestones(series)
     assert max(r["level"] for r in m["reached"]) == 100_000
     assert networth.monthly_drift(series, 0.0, 0.0)[-1]["drift"] == 0
+
+
+def test_schema_kinds_and_default_rates_match_service_kinds():
+    """AssetIn, assets.KINDS and data/assets.json must name the same kinds, or a kind silently gets OTHER's rates."""
+    for kind in A.KINDS:
+        assert AssetIn(name="x", kind=kind).kind == kind
+    with pytest.raises(ValidationError):
+        AssetIn(name="x", kind="BOAT")
+    assert set(A.defaults()["kinds"]) == set(A.KINDS)
