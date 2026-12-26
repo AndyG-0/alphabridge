@@ -15,6 +15,7 @@ ignore = ["E731", "B008", "RET504", "SIM108", "RUF001", "RUF002", "RUF003", "PT0
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["N802", "S101", "S105", "S106", "S311", "DTZ", "PT011"]
 "tests/fixtures.py" = ["E501"]  # CSV rows mirror real export lines
+"vulture_whitelist.py" = ["B018"]  # each bare attribute marks a name as used for vulture
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -23,7 +24,7 @@ filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 
 [tool.coverage.run]
 source = ["."]
-omit = ["tests/*", ".venv/*", "alembic/*", "seed.py", "wsgi.py"]
+omit = ["tests/*", ".venv/*", "alembic/*", "seed.py", "wsgi.py", "vulture_whitelist.py"]
 branch = true
 
 [tool.coverage.report]
@@ -45,6 +46,18 @@ exclude = ["\\.venv", "alembic", "tests"]
 [[tool.mypy.overrides]]
 module = ["db", "seed", "routes.planner_routes", "routes.portfolio_routes", "services.quant_engine", "services.household", "services.llm_router", "services.planner", "services.market_data", "services.research_pipeline"]
 ignore_errors = true
+
+# `make deadcode` (and the pre-commit hook) run plain `vulture` from backend/. Tests stay in the scan so code only
+# tests use still shows up. Reviewed false positives live in vulture_whitelist.py.
+[tool.vulture]
+paths = ["."]
+exclude = [".venv/", "alembic/"]
+min_confidence = 60
+ignore_decorators = [
+  "@*.route", "@*.get", "@*.post", "@*.put", "@*.patch", "@*.delete",
+  "@*.before_request", "@*.after_request", "@*.errorhandler", "@*.teardown_appcontext",
+  "@field_validator", "@model_validator", "@*.listens_for", "@pytest.fixture",
+]
 
 [tool.bandit]
 exclude_dirs = [".venv", "tests", "alembic"]

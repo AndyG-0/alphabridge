@@ -57,14 +57,15 @@ audit: ## security scans (bandit, pip-audit, npm audit; hadolint/gitleaks/trivy 
 	@command -v gitleaks >/dev/null && gitleaks detect --no-banner --redact || echo 'gitleaks not installed: skipped (brew install gitleaks)'
 	@command -v trivy >/dev/null && trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --skip-dirs backend/.venv,frontend/node_modules . || echo 'trivy not installed: skipped (brew install trivy)'
 
-deadcode: ## vulture + knip (advisory)
-	-$(BE) vulture . --min-confidence 80 --exclude .venv,tests,alembic
+# vulture settings: backend/pyproject.toml [tool.vulture]; reviewed false positives: backend/vulture_whitelist.py
+deadcode: ## vulture (fails on dead Python code) + knip (advisory)
+	$(BE) vulture
 	-$(FE) npm run deadcode --silent
 
 e2e: ## Playwright smoke + axe on seeded data (desktop + mobile)
 	$(FE) npx playwright test
 
-check: lock-check lint typecheck cov audit ## what CI runs
+check: lock-check lint typecheck cov audit deadcode ## what CI runs
 	$(FE) npm run build --silent
 
 ci: check

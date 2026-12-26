@@ -17,3 +17,4 @@ sqlite:
 .env
 .env.*
 requirements-dev.*
+vulture_whitelist.py
