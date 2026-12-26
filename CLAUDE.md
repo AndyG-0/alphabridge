@@ -38,6 +38,7 @@ Command Center, Portfolio & Dropzone, AI Analyst & What-If Lab, Settings. Mobile
 - Frontend: `cd frontend && npm install && npm run dev` (proxies /api to :5000), `npm run build`
 - Hot-reload dev (native, no podman): `./dev.sh` (Flask `--debug` on :5001 + Vite on :5419; scheduler off unless `ENABLE_SCHEDULER=1`)
 - Git hooks: `make hooks` (commit: hygiene, ruff, gitleaks, eslint, prettier, private-data guard; push: mypy, pytest, tsc). CI re-runs them.
+- Dead code: `make deadcode` (part of `make check`) fails on unused Python code, tests included (vulture, 60% confidence, config in `backend/pyproject.toml`). Delete dead code; list a reviewed false positive (config key, ORM column, test fake) in `backend/vulture_whitelist.py`.
 - Seed demo data: `python -m seed`
 - Stack: `podman compose up --build` (or docker compose)
 

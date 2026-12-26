@@ -118,13 +118,3 @@ def create_app(overrides: dict | None = None) -> Flask:
 
         start_scheduler(app)
     return app
-
-
-app = None
-
-
-def get_app():
-    global app
-    if app is None:
-        app = create_app()
-    return app
