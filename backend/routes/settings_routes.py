@@ -1,4 +1,4 @@
-import os
+import logging
 
 from flask import Blueprint, jsonify, request
 
@@ -6,9 +6,10 @@ import db
 from schemas import LLMConfigIn, NotificationConfigIn
 from services import notifier
 from services.crypto import encrypt
-from services.llm_router import PROVIDER_ENV, LLMNotConfigured, complete, get_config
+from services.llm_router import PROVIDER_ENV, LLMNotConfigured, complete, get_config, has_api_key
 
 bp = Blueprint("settings", __name__, url_prefix="/api/settings")
+log = logging.getLogger("alphabridge.settings")
 
 
 def llm_view(cfg) -> dict:
@@ -18,7 +19,7 @@ def llm_view(cfg) -> dict:
         "reasoning_model": cfg.reasoning_model,
         "api_base": cfg.api_base,
         "token_budget": cfg.token_budget,
-        "api_key_set": bool(cfg.api_key_encrypted or os.getenv(PROVIDER_ENV.get(cfg.provider, ""), "")),
+        "api_key_set": has_api_key(cfg),
         "providers": [*list(PROVIDER_ENV), "ollama"],
     }
 
@@ -32,6 +33,15 @@ def llm_get():
 def llm_put():
     data = LLMConfigIn.model_validate(request.get_json(force=True))
     cfg = get_config()
+    if data.api_base is not None:
+        data.api_base = data.api_base.strip()
+    provider = data.provider if data.provider is not None else cfg.provider
+    api_base = data.api_base if data.api_base is not None else cfg.api_base
+    # A saved key belongs to the endpoint it was entered for: never send it (or the env key) to a new host.
+    if (provider, api_base) != (cfg.provider, cfg.api_base) and not data.api_key:
+        if api_base and provider != "ollama":
+            return jsonify(error="Re-enter the API key when you change the provider or API base."), 400
+        cfg.api_key_encrypted = ""
     for k in ("provider", "fast_model", "reasoning_model", "api_base"):
         v = getattr(data, k)
         if v is not None:
@@ -50,8 +60,10 @@ def llm_test():
         out = complete("fast", "You are a connectivity test.", "Reply with the single word: pong", max_tokens=20)
     except LLMNotConfigured as e:
         return jsonify(ok=False, error=str(e)), 400
-    except Exception as e:
-        return jsonify(ok=False, error=str(e)[:300]), 502
+    except Exception:
+        # Provider errors can echo request details; keep them in the server log only.
+        log.warning("LLM connectivity test failed", exc_info=True)
+        return jsonify(ok=False, error="The LLM provider call failed; check the server log for details."), 502
     return jsonify(ok=True, reply=out.strip()[:50])
 
 
