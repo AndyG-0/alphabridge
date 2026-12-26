@@ -602,7 +602,11 @@ export default function Settings() {
           />
           <Input label="Fast model (extraction)" value={l.fast_model} onChange={(e) => setL({ ...l, fast_model: e.target.value })} />
           <Input label="Reasoning model (research)" value={l.reasoning_model} onChange={(e) => setL({ ...l, reasoning_model: e.target.value })} />
-          <Input label="API base (Ollama / proxy, optional)" value={l.api_base} onChange={(e) => setL({ ...l, api_base: e.target.value })} />
+          <Input
+            label="API base (Ollama / proxy, optional; re-enter the key when you change it)"
+            value={l.api_base}
+            onChange={(e) => setL({ ...l, api_base: e.target.value })}
+          />
           <Input
             label="Token budget per research run (0 = unlimited)"
             type="number"

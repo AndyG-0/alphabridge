@@ -35,9 +35,23 @@ def get_config() -> LLMConfig:
 
 
 def _api_key(cfg: LLMConfig) -> str:
+    """The key to send with LLM calls.
+
+    The operator's env key (PROVIDER_ENV) is only ever sent to the provider's default endpoint: with a
+    custom `api_base` only a key entered in Settings for that endpoint is used, so changing the base URL
+    can't forward the env key to another host.
+    """
     import os
 
-    return decrypt(cfg.api_key_encrypted) or os.getenv(PROVIDER_ENV.get(cfg.provider, ""), "")
+    stored = decrypt(cfg.api_key_encrypted)
+    if stored or cfg.api_base:
+        return stored
+    return os.getenv(PROVIDER_ENV.get(cfg.provider, ""), "")
+
+
+def has_api_key(cfg: LLMConfig) -> bool:
+    """Whether LLM calls would carry a key (for the Settings view; never exposes the key)."""
+    return bool(_api_key(cfg))
 
 
 def _extract_json(text: str) -> dict:
