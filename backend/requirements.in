@@ -5,7 +5,7 @@ pydantic>=2.7
 sqlalchemy>=2.0
 alembic
 gunicorn
-apscheduler>=3.10,<4
+apscheduler>=3.11.4,<4
 cryptography
 litellm
 edgartools
@@ -17,9 +17,9 @@ scipy
 pdfplumber
 python-multipart
 requests
-mcp>=2.4.0,<3
+mcp>=2.4.1,<3
 pillow
 filelock>=4.7.0  # transitive (huggingface/litellm); pinned for CVE fixes
 boto3
-psycopg[binary]>=3.2  # DATABASE_URL=postgresql+psycopg://... (the documented Postgres swap)
+psycopg[binary]>=3.3.11  # DATABASE_URL=postgresql+psycopg://... (the documented Postgres swap)
 tzdata  # zoneinfo data for TZ in slim images
