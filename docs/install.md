@@ -22,8 +22,8 @@ Run them with Podman (recommended) or Docker, using compose or systemd Quadlet u
 
 | Channel | Image tags | Who it is for |
 |---|---|---|
-| **stable** (default) | `stable`, `latest`, `X.Y.Z`, `X.Y`, `X` | Everyone. Built from a tagged release with a changelog. |
-| **edge** | `edge`, `edge-<short sha>`, `sha-<full sha>` | Testing what is next. Built from every commit on `main` that passes CI. |
+| **stable** (default) | `stable`, `latest`, `X.Y.Z` | Everyone. An edge build promoted to a tagged release with release notes, not rebuilt. |
+| **edge** | `edge`, `sha-<12 hex of the commit>` | Testing what is next. Built from every commit on `main` that passes CI. |
 
 Edge builds pass the full test suite, but they may carry database migrations that no stable release has shipped yet. Moving from edge back to stable can therefore need a restore (see [Rolling back](#rolling-back)). Pin `X.Y.Z` if you want upgrades to happen only when you choose.
 
@@ -83,7 +83,7 @@ Compose settings you can put in `.env`:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ALPHABRIDGE_VERSION` | `stable`; a release's own `compose.yaml` defaults to that release | Image tag. |
+| `ALPHABRIDGE_VERSION` | `stable` | Image tag. |
 | `FRONTEND_PORT`, `ALPHABRIDGE_BIND` | `8088`, `0.0.0.0` | Where the UI is published. |
 | `ALPHABRIDGE_IMAGE_PREFIX` | `ghcr.io/andyg-0/alphabridge` | Use a mirror or your own builds. |
 
@@ -166,11 +166,15 @@ docker compose up -d
 Anything entered after the upgrade is lost with the restore. Export it first (Settings → Export) if it matters.
 
 ## Verifying images
-Every published image carries an SBOM, SLSA provenance and a GitHub attestation:
+Every published image carries an SBOM and SLSA provenance, stored with the image on GHCR:
 
 ```sh
-gh attestation verify oci://ghcr.io/andyg-0/alphabridge-backend:stable --owner AndyG-0
+docker buildx imagetools inspect ghcr.io/andyg-0/alphabridge-backend:stable --format '{{ json .Provenance }}'
+docker buildx imagetools inspect ghcr.io/andyg-0/alphabridge-backend:stable --format '{{ json .SBOM }}'
 ```
+
+Releases from before the switch to promoted edge builds (`v0.1.0`) also have a GitHub attestation
+(`gh attestation verify oci://ghcr.io/andyg-0/alphabridge-backend:0.1.0 --owner AndyG-0`).
 
 ## Moving from a source checkout
 If you ran the root `docker-compose.yml` before the `/data` change, your database sits in `./data` and `.env` still says `DATABASE_URL=sqlite:////app/data/alphabridge.db`. Change it to `sqlite:////data/alphabridge.db`, or delete the line. The backend refuses the old path and tells you this.

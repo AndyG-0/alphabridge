@@ -16,3 +16,9 @@ login = "Access token (unlock screen): alphabridge-preview-demo-access-token. Fi
 [expose.frontend]
 port = 8080
 health_path = "/api/health"
+
+# Images .github/workflows/edge.yml pushes (`:edge`, `:sha-<12 hex>`) for each service compose.yaml builds; the
+# server's edge copy runs their `:edge` tag with this compose file, and scripts/release.sh retags them on promotion.
+[edge]
+backend = "ghcr.io/andyg-0/alphabridge-backend"
+frontend = "ghcr.io/andyg-0/alphabridge-frontend"

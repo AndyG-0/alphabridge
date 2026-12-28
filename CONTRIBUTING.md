@@ -54,7 +54,7 @@ docker compose -p ab-preview -f .preview/compose.yaml down -v
 ## PR titles
 Titles must be [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, with the subject in lowercase. Allowed types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `chore` and `revert`.
 
-PRs are squash-merged, so the title becomes the commit and decides the next version (see `docs/releasing.md`). Mark breaking changes for self-hosters with `!`, and give the upgrade step in a `BREAKING CHANGE:` footer.
+PRs are squash-merged, so the title becomes the commit and the line in the release notes. The PR's labels decide the next version and the release-note section (see `docs/releasing.md`). Mark breaking changes for self-hosters with the `breaking` label and `!` in the title, and give the upgrade step in the PR body.
 
 ## Work items
 The backlog lives in `TODO.md`. Pick the lowest unblocked item, add tests, and tick the box.
