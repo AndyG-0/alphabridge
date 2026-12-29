@@ -9,7 +9,13 @@ seed = "backend: python -m preview_seed"
 # Smoke suite (preview-e2e/), run after the seed on demo previews; about a minute once the image is built.
 e2e = "e2e: npx playwright test"
 e2e_timeout_s = 600
-login = "Access token (unlock screen): alphabridge-preview-demo-access-token. Fictional household, synthetic market data"
+login = "Access token (unlock screen): demo: alphabridge-preview-demo-access-token (fictional household, synthetic market data); live: the generated ACCESS_TOKEN the runner shows for this preview"
+
+# Fresh random values per preview, written by the runner to the backend's /run/secrets/<NAME>; never in git.
+# scripts/start.py loads them over the compose fallbacks. demo keeps the public token above; live refuses to start
+# or seed without both (backend/preview_seed.py).
+[generated]
+backend = ["ACCESS_TOKEN", "APP_SECRET"]
 
 # nginx serves the UI and proxies /api to the backend, so one URL covers both. /api/health answers 200
 # only once nginx can reach a migrated, running backend.

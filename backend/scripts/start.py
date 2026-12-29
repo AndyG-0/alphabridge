@@ -174,7 +174,19 @@ def health(timeout: float = 4.0) -> int:
         return 1
 
 
+def apply_preview_env() -> list[str]:
+    """In a preview container, load the runner's generated secrets into the environment before config is read.
+
+    Returns why a live preview must not start (see preview_seed); empty outside a preview.
+    """
+    import preview_seed
+
+    os.environ.update(preview_seed.preview_env())
+    return preview_seed.live_problems()
+
+
 def main(argv: list[str] | None = None) -> int:
+    preview_errors = apply_preview_env()  # before importing config: Config reads the environment at import time
     from config import Config, check_production_config, is_production
     from version import version_info
 
@@ -189,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
         print(" ".join(f"{k}={v}" for k, v in version_info().items()))
         return 0
     if cmd in ("serve", "migrate"):
+        if preview_errors:
+            raise SystemExit("AlphaBridge will not start: " + "; ".join(preview_errors))
         check_production_config()
         if is_production():
             check_db_location(url)

@@ -16,6 +16,15 @@ from services import synthetic_market as syn
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.fixture(autouse=True)
+def secrets_dir(tmp_path, monkeypatch):
+    """The runner's /run/secrets/, empty unless a test writes a generated value into it."""
+    folder = tmp_path / "secrets"
+    folder.mkdir()
+    monkeypatch.setattr(preview_seed, "SECRETS_DIR", folder)
+    return folder
+
+
 @pytest.fixture
 def demo_env(monkeypatch):
     monkeypatch.setenv("PREVIEW_PROFILE", "demo")
@@ -52,11 +61,51 @@ def test_demo_refuses_live_market_data(app, monkeypatch, capsys):
     assert _counts(app) == (0, 0)
 
 
-def test_live_profile_seeds_without_synthetic(app, monkeypatch):
+@pytest.fixture
+def live_env(monkeypatch, secrets_dir):
+    """A live preview as compose starts it: the public demo fallbacks in env, the generated values in /run/secrets."""
     monkeypatch.setenv("PREVIEW_PROFILE", "live")
+    monkeypatch.setenv("ACCESS_TOKEN", preview_seed.DEMO_ACCESS_TOKEN)
+    monkeypatch.setenv("APP_SECRET", preview_seed.DEMO_APP_SECRET_PREFIX + "42")
+    (secrets_dir / "ACCESS_TOKEN").write_text("g" * 48 + "\n")
+    (secrets_dir / "APP_SECRET").write_text("h" * 48 + "\n")
+
+
+@pytest.mark.usefixtures("live_env")
+def test_live_profile_seeds_without_synthetic(app, monkeypatch):
     monkeypatch.delenv("MARKET_DATA_SOURCE", raising=False)
     assert preview_seed.main(app) == 0
     assert _counts(app)[0] > 0
+
+
+@pytest.mark.usefixtures("live_env")
+@pytest.mark.parametrize("missing", ["ACCESS_TOKEN", "APP_SECRET"])
+def test_live_refuses_the_public_demo_secrets(app, secrets_dir, missing, capsys):
+    (secrets_dir / missing).unlink()  # the runner did not generate it: the git fallback would be used
+    assert preview_seed.main(app) == 2
+    assert f"generated {missing}" in capsys.readouterr().err
+    assert _counts(app) == (0, 0)
+
+
+@pytest.mark.usefixtures("live_env")
+def test_live_uses_generated_secrets_and_the_default_lockout(monkeypatch):
+    monkeypatch.setenv("PREVIEW_DEMO_AUTH_MAX_FAILURES", "500")
+    assert preview_seed.preview_env() == {"ACCESS_TOKEN": "g" * 48, "APP_SECRET": "h" * 48}
+    assert preview_seed.live_problems() == []
+
+
+def test_demo_keeps_the_public_token_but_not_the_predictable_secret(secrets_dir, monkeypatch):
+    monkeypatch.setenv("PREVIEW_DEMO_AUTH_MAX_FAILURES", "500")
+    (secrets_dir / "ACCESS_TOKEN").write_text("g" * 48)
+    (secrets_dir / "APP_SECRET").write_text("h" * 48)
+    env = {"PREVIEW_PROFILE": "demo", "PREVIEW_DEMO_AUTH_MAX_FAILURES": "500"}
+    assert preview_seed.preview_env(env) == {"APP_SECRET": "h" * 48, "AUTH_MAX_FAILURES": "500"}
+    assert preview_seed.live_problems(env) == []
+
+
+def test_no_overrides_outside_a_preview(secrets_dir):
+    (secrets_dir / "ACCESS_TOKEN").write_text("g" * 48)
+    assert preview_seed.preview_env({"PREVIEW_DEMO_AUTH_MAX_FAILURES": "500"}) == {}
 
 
 def test_demo_seed_populates_and_skips_the_wizard(app, client, demo_env):
@@ -164,7 +213,11 @@ def test_preview_contract_matches_the_app():
     # the demo login printed on the PR is the token the backend gets, and it passes the production secret guard
     from config import production_config_problems
 
-    assert env["ACCESS_TOKEN"] in contract["login"]
+    assert env["ACCESS_TOKEN"] == preview_seed.DEMO_ACCESS_TOKEN and env["ACCESS_TOKEN"] in contract["login"]
+    assert env["APP_SECRET"].startswith(preview_seed.DEMO_APP_SECRET_PREFIX)
+    # real token and signing key come from the runner, and the raised lockout limit is demo-only
+    assert set(contract["generated"]["backend"]) == set(preview_seed.GENERATED)
+    assert "AUTH_MAX_FAILURES" not in env and env["PREVIEW_DEMO_AUTH_MAX_FAILURES"]
     assert production_config_problems(env["ACCESS_TOKEN"], env["APP_SECRET"].replace("${PREVIEW_ID}", "1")) == []
     # the e2e gate: a service `up` never starts, built from preview-e2e/, signing in with the same demo token
     assert contract["e2e"].split(":", 1)[0] == "e2e"

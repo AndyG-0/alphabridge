@@ -178,6 +178,37 @@ def test_serve_execs_gunicorn_after_migrating(tmp_path, monkeypatch):
     assert start.db_state(url).status == "current"
 
 
+def test_live_preview_with_the_public_demo_token_does_not_start(tmp_path, monkeypatch):
+    import preview_seed
+
+    monkeypatch.setattr(preview_seed, "SECRETS_DIR", tmp_path)  # the runner generated nothing
+    monkeypatch.setenv("PREVIEW_PROFILE", "live")
+    monkeypatch.setenv("ACCESS_TOKEN", preview_seed.DEMO_ACCESS_TOKEN)
+    monkeypatch.setenv("APP_SECRET", OTHER)
+    calls = []
+    monkeypatch.setattr(start.os, "execvp", lambda f, a: calls.append(a))
+    monkeypatch.setattr(start.os, "chdir", lambda _p: None)
+    with pytest.raises(SystemExit, match="generated ACCESS_TOKEN"):
+        start.main(["serve"])
+    assert calls == []
+
+
+def test_preview_loads_generated_secrets_before_serving(tmp_path, monkeypatch):
+    import preview_seed
+
+    (tmp_path / "ACCESS_TOKEN").write_text(GOOD)
+    (tmp_path / "APP_SECRET").write_text(OTHER)
+    monkeypatch.setattr(preview_seed, "SECRETS_DIR", tmp_path)
+    monkeypatch.setenv("PREVIEW_PROFILE", "live")
+    monkeypatch.setenv("ACCESS_TOKEN", preview_seed.DEMO_ACCESS_TOKEN)
+    monkeypatch.setenv("APP_SECRET", preview_seed.DEMO_APP_SECRET_PREFIX + "1")
+    monkeypatch.setenv("PREVIEW_DEMO_AUTH_MAX_FAILURES", "500")
+    monkeypatch.delenv("AUTH_MAX_FAILURES", raising=False)
+    assert start.apply_preview_env() == []
+    assert start.os.environ["ACCESS_TOKEN"] == GOOD and start.os.environ["APP_SECRET"] == OTHER
+    assert "AUTH_MAX_FAILURES" not in start.os.environ
+
+
 def test_backup_command_writes_next_to_the_database(tmp_path, monkeypatch, capsys):
     url = f"sqlite:///{tmp_path / 'ab.db'}"
     _upgrade(url, "head")

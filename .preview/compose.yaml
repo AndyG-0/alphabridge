@@ -16,8 +16,10 @@ services:
       args:
         RELEASE_CHANNEL: preview
     environment:
-      # The image sets ALPHABRIDGE_ENV=production, so the secret guard still runs. Both values are demo-only:
-      # the token is printed on the PR, and the secret differs per preview.
+      # The image sets ALPHABRIDGE_ENV=production, so the secret guard still runs. Both values are demo-only
+      # fallbacks: scripts/start.py replaces them with the runner's generated /run/secrets/ACCESS_TOKEN and
+      # /run/secrets/APP_SECRET (preview.toml [generated]). The demo profile keeps this public token (printed on
+      # the PR, used by the e2e suite); the live profile refuses to start or seed with either value.
       ACCESS_TOKEN: alphabridge-preview-demo-access-token
       APP_SECRET: alphabridge-preview-app-secret-${PREVIEW_ID}
       PREVIEW_PROFILE: ${PREVIEW_PROFILE}
@@ -29,9 +31,10 @@ services:
       ENABLE_SCHEDULER: "0"
       TRUST_PROXY: "1"
       LOG_FORMAT: text
-      # The first page load fires many requests before the token is entered; with a token printed on the PR,
-      # the failed-auth lockout (default 10 per minute) would only lock the reviewer out.
-      AUTH_MAX_FAILURES: "500"
+      # Demo only (start.py applies it as AUTH_MAX_FAILURES when PREVIEW_PROFILE=demo): the first page load fires
+      # many requests before the token is entered, and with a token printed on the PR the failed-auth lockout
+      # (default 10 per minute) would only lock the reviewer out. Live keeps the default lockout.
+      PREVIEW_DEMO_AUTH_MAX_FAILURES: "500"
     volumes:
       - data:/data
     stop_grace_period: 30s
