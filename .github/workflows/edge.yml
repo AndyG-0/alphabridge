@@ -105,10 +105,10 @@ jobs:
         env:
           PREFIX: ghcr.io/${{ github.repository_owner }}/alphabridge
         run: |
-          prefix="${PREFIX,,}"
+          repo="${PREFIX,,}"
           for img in backend frontend; do
-            docker buildx imagetools create --tag "$prefix-$img:edge" "$prefix-$img:sha-${GITHUB_SHA::12}"
-            echo "- \`$prefix-$img:edge\` = \`:sha-${GITHUB_SHA::12}\`" >>"$GITHUB_STEP_SUMMARY"
+            docker buildx imagetools create --tag "$repo-$img:edge" "$repo-$img:sha-${GITHUB_SHA::12}"
+            echo "- \`$repo-$img:edge\` = \`:sha-${GITHUB_SHA::12}\`" >>"$GITHUB_STEP_SUMMARY"
           done
       - name: Move the edge tag
         run: |
