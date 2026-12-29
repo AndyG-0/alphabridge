@@ -21,8 +21,11 @@ Previews use the `demo` profile only: the fictional household from `seed.py`, lo
 (it refuses to run without `PREVIEW_PROFILE`, and only seeds an unused database, so re-running it never overwrites
 changes made in the app), and `MARKET_DATA_SOURCE=synthetic`, which makes `services/market_data.py` return
 deterministic fake prices, fundamentals and macro data instead of calling Yahoo, FRED or SEC EDGAR. No LLM,
-SimpleFIN or notification keys are configured. The access token is a fixed demo value printed on the PR; never
-put real keys, accounts or statements into a preview.
+SimpleFIN or notification keys are configured. The demo access token is a fixed value printed on the PR; never
+put real keys, accounts or statements into a demo preview. `ACCESS_TOKEN` and `APP_SECRET` are `[generated]` in
+`preview.toml`: the runner writes fresh values to `/run/secrets/`, and `scripts/start.py` loads them (the demo keeps
+its public token). A `live` preview refuses to start or seed with the public demo token or the predictable
+fallback `APP_SECRET`, and only the demo raises the failed-auth limit (`PREVIEW_DEMO_AUTH_MAX_FAILURES`).
 
 After the seed, the runner runs the smoke suite in `preview-e2e/` (Playwright, Chromium only) on demo previews:
 `compose run --rm --no-deps e2e npx playwright test`, with `BASE_URL` set to the preview URL. A preview keeps its
