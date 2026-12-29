@@ -1,11 +1,12 @@
+# Pull requests run it directly; pushes to main run it through edge.yml (workflow_call), which publishes edge after it.
 name: CI
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}  # never cut a main run (and its edge publish) short
+  # A new push to a PR replaces its old run; a run called by edge.yml gets its own group (edge.yml has its own).
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('ci-{0}', github.run_id) }}
+  cancel-in-progress: true
 permissions:
   contents: read
 
@@ -146,12 +147,3 @@ jobs:
           echo "$out"
           grep -q -- '--network-alias backend' <<<"$out"
           ! grep -qi 'error' <<<"$out"
-
-  # Every green push to main publishes the edge channel (ghcr.io/<owner>/alphabridge-{backend,frontend}:edge).
-  publish-edge:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [pre-commit, backend, migrations, frontend, e2e, docker]
-    permissions: { contents: read, packages: write, id-token: write, attestations: write }
-    uses: ./.github/workflows/images.yml
-    with:
-      channel: edge

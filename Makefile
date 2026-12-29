@@ -6,7 +6,7 @@ BE    := cd backend && . .venv/bin/activate &&
 FE    := cd frontend &&
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lock lock-check dev test test-be test-fe cov lint fmt typecheck audit deadcode e2e check ci hooks release clean
+.PHONY: help setup lock lock-check dev test test-be test-fe cov lint fmt typecheck audit deadcode e2e check ci hooks release release-plan clean
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -70,8 +70,11 @@ check: lock-check lint typecheck cov audit deadcode ## what CI runs
 
 ci: check
 
-release: ## cut a stable release from main (BUMP=auto|patch|minor|major|X.Y.Z; previews and asks first)
-	scripts/release.sh $(or $(BUMP),auto)
+release: ## promote the commit tagged edge to stable (VERSION=X.Y.Z overrides the bump from PR labels)
+	gh workflow run promote.yml --ref main -f channel=stable $(if $(VERSION),-f version=$(VERSION))
+
+release-plan: ## dry run: the next stable version and what would be tagged (needs gh)
+	RELEASE_TEST_CHANNEL=false scripts/release.sh stable --dry-run $(if $(VERSION),--version $(VERSION))
 
 hooks: ## install git pre-commit hooks
 	$(VENV)/bin/pre-commit install --install-hooks

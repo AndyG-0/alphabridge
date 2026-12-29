@@ -1,6 +1,6 @@
 # AlphaBridge
 
-[![CI](https://github.com/AndyG-0/alphabridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AndyG-0/alphabridge/actions/workflows/ci.yml)
+[![Edge](https://github.com/AndyG-0/alphabridge/actions/workflows/edge.yml/badge.svg?branch=main)](https://github.com/AndyG-0/alphabridge/actions/workflows/edge.yml)
 [![Release](https://img.shields.io/github/v/release/AndyG-0/alphabridge?label=stable)](https://github.com/AndyG-0/alphabridge/releases/latest)
 
 Self-hosted AI financial planner, early-retirement and equity-research engine for a home-lab Docker/podman environment. Single user (multi-tenant ready).
@@ -28,7 +28,7 @@ cp .env.example .env        # set ACCESS_TOKEN and APP_SECRET (openssl rand -bas
 podman compose up --build   # build from source; or: docker compose up --build -> http://localhost:8088
 ./dev.sh                    # native hot reload: Flask on :5001, Vite on :5419
 ```
-Demo data: `cd backend && python -m seed`. Checks: `make check` (mirrors CI). Contributing and PR titles: [`CONTRIBUTING.md`](CONTRIBUTING.md); releases: [`docs/releasing.md`](docs/releasing.md); vulnerabilities: [`SECURITY.md`](SECURITY.md). See `SPEC.md`, `TODO.md` and `docs/` for design, backlog and the threat model.
+Demo data: `cd backend && python -m seed`. Checks: `make check` (mirrors CI). Contributing and PR titles: [`CONTRIBUTING.md`](CONTRIBUTING.md); releases: [`docs/releasing.md`](docs/releasing.md); vulnerabilities: [`SECURITY.md`](SECURITY.md). Components, data and boundaries: [`ARCHITECTURE.md`](ARCHITECTURE.md). See `SPEC.md`, `TODO.md` and `docs/` for design, backlog and the threat model.
 
 ## Your data
 Statements and CSV/PDF exports are gitignored. Your database lives in the data volume (`/data` in the container, `./data` in a source checkout) and API keys are stored Fernet-encrypted. Nothing leaves your machine except calls to the market-data and LLM providers you configure.

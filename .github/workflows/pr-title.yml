@@ -1,4 +1,4 @@
-# PR titles become squash-merge commit messages, which `make release` reads to pick the next version and write the release notes.
+# PR titles become squash-merge commit messages and release-note lines (the version bump comes from PR labels, see docs/releasing.md).
 name: PR title
 on:
   pull_request:
