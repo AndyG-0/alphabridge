@@ -31,7 +31,7 @@ The workflow builds the install files from the commit tagged `edge`: `compose.ya
 1. takes the commit the `edge` tag points to, and stops if `stable` is already there;
 2. picks the version: the last `vX.Y.Z` tag, bumped by the labels of the PRs merged since then (see below), unless
    `version` is given;
-3. retags each image from `.preview/preview.toml`'s `[edge]` table, `:sha-<12 hex>` → `:stable`, `:X.Y.Z` and
+3. retags each image from `.preview/preview.toml`'s `[edge]` table, `:sha-<12 hex>` → `:stable`, `:vX.Y.Z` and
    `:latest` (`docker buildx imagetools create`, no rebuild);
 4. creates the GitHub release `vX.Y.Z` on that commit with notes generated from the merged PRs, grouped by
    `.github/release.yml`, attaches the install files, and marks it latest;
@@ -78,7 +78,7 @@ promotion ships them. Releases are never rebuilt in place.
 ## Checking a release
 ```sh
 gh release view vX.Y.Z
-podman pull ghcr.io/andyg-0/alphabridge-backend:X.Y.Z
-podman run --rm ghcr.io/andyg-0/alphabridge-backend:X.Y.Z version
-docker buildx imagetools inspect ghcr.io/andyg-0/alphabridge-backend:X.Y.Z --format '{{ json .Provenance }}'
+podman pull ghcr.io/andyg-0/alphabridge-backend:vX.Y.Z
+podman run --rm ghcr.io/andyg-0/alphabridge-backend:vX.Y.Z version
+docker buildx imagetools inspect ghcr.io/andyg-0/alphabridge-backend:vX.Y.Z --format '{{ json .Provenance }}'
 ```

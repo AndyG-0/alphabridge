@@ -113,7 +113,8 @@ if [ -n "$VERSION" ]; then
 	[ "$CHANNEL" = stable ] || die "--version pins a stable release; drop --channel edge"
 fi
 printf '%s' "$PORT" | grep -Eq '^[0-9]+$' || die "--port must be a number"
-TAG=${VERSION:-$CHANNEL}
+# v0.1.0 predates v-prefixed image tags; newer releases are tagged :vX.Y.Z.
+if [ "$VERSION" = 0.1.0 ]; then TAG=0.1.0; elif [ -n "$VERSION" ]; then TAG=v$VERSION; else TAG=$CHANNEL; fi
 UNITS="alphabridge.network alphabridge-data.volume alphabridge-backend.container alphabridge-frontend.container"
 
 # --- runtime -------------------------------------------------------------------------------------------------------

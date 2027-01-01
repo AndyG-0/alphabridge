@@ -20,7 +20,7 @@ Flask 3 + gunicorn, APScheduler, SQLite (WAL) via SQLAlchemy 2 + Alembic, LiteLL
 curl -fsSL https://github.com/AndyG-0/alphabridge/releases/latest/download/install.sh -o install.sh
 sh install.sh               # or: sh install.sh --quadlet (systemd), --channel edge (follow main)
 ```
-The installer writes `compose.yaml` and a `.env` with random secrets, starts the published images (`ghcr.io/andyg-0/alphabridge-{backend,frontend}`) and prints the URL (default port 8088). Re-run it to upgrade. **Back up `.env`**: `APP_SECRET` encrypts stored API keys and backups. Compose and Quadlet by hand, channels (`stable`, `edge`, pinned `X.Y.Z`), TLS, backups, rollback and image verification: [`docs/install.md`](docs/install.md).
+The installer writes `compose.yaml` and a `.env` with random secrets, starts the published images (`ghcr.io/andyg-0/alphabridge-{backend,frontend}`) and prints the URL (default port 8088). Re-run it to upgrade. **Back up `.env`**: `APP_SECRET` encrypts stored API keys and backups. Compose and Quadlet by hand, channels (`stable`, `edge`, pinned `vX.Y.Z`), TLS, backups, rollback and image verification: [`docs/install.md`](docs/install.md).
 
 ## Development
 ```bash

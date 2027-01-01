@@ -22,10 +22,10 @@ Run them with Podman (recommended) or Docker, using compose or systemd Quadlet u
 
 | Channel | Image tags | Who it is for |
 |---|---|---|
-| **stable** (default) | `stable`, `latest`, `X.Y.Z` | Everyone. An edge build promoted to a tagged release with release notes, not rebuilt. |
+| **stable** (default) | `stable`, `latest`, `vX.Y.Z` | Everyone. An edge build promoted to a tagged release with release notes, not rebuilt. |
 | **edge** | `edge`, `sha-<12 hex of the commit>` | Testing what is next. Built from every commit on `main` that passes CI. |
 
-Edge builds pass the full test suite, but they may carry database migrations that no stable release has shipped yet. Moving from edge back to stable can therefore need a restore (see [Rolling back](#rolling-back)). Pin `X.Y.Z` if you want upgrades to happen only when you choose.
+Edge builds pass the full test suite, but they may carry database migrations that no stable release has shipped yet. Moving from edge back to stable can therefore need a restore (see [Rolling back](#rolling-back)). Pin `vX.Y.Z` if you want upgrades to happen only when you choose.
 
 The running version, channel and commit are shown in **Settings → About this install** and at `GET /api/health`.
 
@@ -73,7 +73,7 @@ curl -fsSLO $base/compose.yaml && curl -fsSL $base/env.example -o .env && chmod 
 # Edit .env:
 #   ACCESS_TOKEN and APP_SECRET: generate each with `openssl rand -base64 48`; the backend refuses placeholders
 #   EDGAR_IDENTITY: "Your Name you@example.com"
-#   ALPHABRIDGE_VERSION: optional; stable (default), edge, or X.Y.Z
+#   ALPHABRIDGE_VERSION: optional; stable (default), edge, or vX.Y.Z
 docker compose up -d --wait          # or: podman compose up -d
 ```
 
@@ -151,7 +151,7 @@ Two things matter: **`.env`** and the **data volume**.
 On start, the backend checks its secrets, makes the pre-upgrade backup if migrations are due, migrates, and only then serves. Read the [release notes](https://github.com/AndyG-0/alphabridge/releases) first. A release with a "⚠ Breaking changes" section says what to change.
 
 ## Rolling back
-Pin the previous version, with `sh install.sh --version X.Y.Z` or `ALPHABRIDGE_VERSION=X.Y.Z` in `.env`, and start it.
+Pin the previous version, with `sh install.sh --version X.Y.Z` or `ALPHABRIDGE_VERSION=vX.Y.Z` in `.env`, and start it.
 
 If the newer version had migrated the database, the older image refuses to start. It reports that the database is newer than the image, so it won't half-run on a schema it doesn't understand. In that case, restore the pre-upgrade copy taken before the upgrade:
 
@@ -174,7 +174,8 @@ docker buildx imagetools inspect ghcr.io/andyg-0/alphabridge-backend:stable --fo
 ```
 
 Releases from before the switch to promoted edge builds (`v0.1.0`) also have a GitHub attestation
-(`gh attestation verify oci://ghcr.io/andyg-0/alphabridge-backend:0.1.0 --owner AndyG-0`).
+(`gh attestation verify oci://ghcr.io/andyg-0/alphabridge-backend:0.1.0 --owner AndyG-0`). That image tag has no `v`
+prefix (`0.1.0`, not `v0.1.0`); `install.sh --version 0.1.0` handles this automatically.
 
 ## Moving from a source checkout
 If you ran the root `docker-compose.yml` before the `/data` change, your database sits in `./data` and `.env` still says `DATABASE_URL=sqlite:////app/data/alphabridge.db`. Change it to `sqlite:////data/alphabridge.db`, or delete the line. The backend refuses the old path and tells you this.
