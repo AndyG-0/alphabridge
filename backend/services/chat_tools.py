@@ -2,7 +2,6 @@
 
 import json
 from datetime import date
-from types import SimpleNamespace
 
 from flask import current_app
 
@@ -10,7 +9,6 @@ import db
 from models import (
     Account,
     AllowedPlanMenu,
-    CoverageOption,
     Holding,
     IngestionLog,
     Liability,
@@ -22,12 +20,13 @@ from models import (
     ScreenerResult,
     TaxLot,
 )
-from routes._helpers import get_profile
+from schemas import FireQuery
 from services import (
     actions,
     cash_backtest,
     cash_plan,
     chart_data,
+    coverage,
     early_access,
     freshness,
     household,
@@ -43,10 +42,11 @@ from services import (
     risk,
     rmd,
     roth,
-    scenarios,
     simplefin,
     spending,
+    spending_goals,
     state_rules,
+    tax,
     tax_lots,
     transactions,
     withdrawals,
@@ -56,6 +56,8 @@ from services import pension as pension_svc
 from services import quant_engine as qe
 from services import research_pipeline as rp
 from services import withdrawal_strategies as ws
+from services.profile import get_profile
+from services.serializers import account_dict
 
 MAX_RESULT_CHARS = 12000
 
@@ -482,58 +484,12 @@ def _profile_dict(p) -> dict:
 
 
 def _accounts() -> list[dict]:
-    from routes.portfolio_routes import account_dict
-
     return [account_dict(a) for a in db.session().query(Account).order_by(Account.id)]
 
 
 def _fire(a: dict) -> dict:
-    p = _profile_dict(get_profile())
-    map_ = {
-        "retire_age": "target_retirement_age",
-        "spouse_retire_age": "spouse_target_retirement_age",
-        "monthly_expenses_retirement": "monthly_expenses_retirement",
-        "monthly_contribution": "monthly_contribution",
-        "social_security_monthly": "social_security_monthly",
-        "spouse_social_security_monthly": "spouse_social_security_monthly",
-        "ss_claim_age": "ss_claim_age",
-        "spouse_ss_claim_age": "spouse_ss_claim_age",
-        "aca_benchmark_premium_monthly": "aca_benchmark_premium_monthly",
-        "ltc_years": "ltc_years",
-        "monthly_expenses_current": "monthly_expenses_current",
-        "target_success_rate": "target_success_rate",
-        "health_oop_annual": "health_oop_annual",
-        "medicare_monthly_per_person": "medicare_monthly_per_person",
-        "ltc_annual": "ltc_annual",
-        "ltc_start_age": "ltc_start_age",
-    }
-    for k, col in map_.items():
-        if a.get(k) is not None:
-            p[col] = float(a[k])
-    if a.get("state"):
-        p["state"] = str(a["state"]).upper()[:2]
-    if a.get("meets_community_engagement") is not None:
-        p["meets_community_engagement"] = bool(a["meets_community_engagement"])
-    events = db.session().query(PlannedEvent).all()
-    if a.get("add_purchase_amount") and a.get("add_purchase_year"):
-        events = [
-            *events,
-            SimpleNamespace(
-                name="What-if purchase",
-                kind="PURCHASE",
-                amount=float(a["add_purchase_amount"]),
-                start_year=int(a["add_purchase_year"]),
-                repeat_every_years=0,
-                repeat_until_year=None,
-                owner="JOINT",
-                financed=False,
-                down_payment=0.0,
-                loan_apr=0.0,
-                loan_term_months=60,
-                is_home_sale=False,
-            ),
-        ]
-    res = planner.run_fire(SimpleNamespace(**p), n_sims=5000, rule_of_55=bool(a.get("rule_of_55")), events=events, guardrails=a.get("guardrails"))
+    query = FireQuery.model_validate({k: v for k, v in a.items() if k in FireQuery.model_fields})
+    res, assumptions_used = planner.run_fire_query(get_profile(), query)
     path = res.pop("median_path_real", [])
     res.pop("path", None)
     res["median_net_worth_by_age_real"] = [(round(x), round(v)) for x, v in path if round(x) % 5 == 0]
@@ -548,19 +504,19 @@ def _fire(a: dict) -> dict:
         if h["coverage"] != "EMPLOYER"
     ][:6]
     res["timeline"] = [{k: m[k] for k in ("year", "ages", "label")} for m in res.get("timeline", [])][:25]
-    res["assumptions_used"] = {k: p[c] for k, c in map_.items()}
+    res["assumptions_used"] = assumptions_used
     return res
 
 
 def _events(_a: dict) -> list[dict]:
-    return [e.to_dict() for e in db.session().query(PlannedEvent).order_by(PlannedEvent.start_year)]
+    return planner.list_events()
 
 
 def _cash() -> dict:
     p = get_profile()
     s = db.session()
     market, notes = market_data.market_inputs(current_app.config["FRED_API_KEY"])
-    mmf = p.current_money_market_yield if p.money_market_yield_override else max(market.tbill_3m - 0.0015, 0)
+    mmf = planner.effective_mmf_yield(p, market)
     rec = planner.cash_recommendation(s, p, mmf, market)
     return {**rec, "notes": notes}
 
@@ -626,31 +582,19 @@ def _assets(a: dict) -> dict:
 
 
 def _menu(a: dict) -> dict:
-    s = db.session()
-    acct = s.get(Account, int(a["account_id"]))
-    if acct is None:
-        return {"error": "account not found"}
-    from routes.portfolio_routes import holding_dict
-
-    menu = [
-        {c: getattr(m, c) for c in ("ticker_or_cusip", "fund_name", "asset_class", "expense_ratio")}
-        for m in s.query(AllowedPlanMenu).filter_by(account_id=acct.id)
-    ]
-    if not menu:
-        return {"error": "no plan menu entered for this account, so fund swaps can't be graded"}
-    return planner.grade_menu(menu, [holding_dict(h) for h in acct.holdings])
+    try:
+        return planner.account_menu_grade(int(a["account_id"]), require_menu=True)
+    except (LookupError, ValueError) as e:
+        return {"error": str(e)}
 
 
 def _coverage_options() -> dict:
-    s = db.session()
-    opts = s.query(CoverageOption).order_by(CoverageOption.sort_order, CoverageOption.id).all()
-    return {"options": [o.to_dict() for o in opts], "choice": get_profile().coverage_choice or {}}
+    return coverage.list_with_choice(get_profile())
 
 
 def _spending_goals() -> dict:
-    from routes.spending_goals_routes import goals_summary
-
-    return {**goals_summary(), "impact": planner.spending_goals_impact(get_profile(), n_sims=1000)}
+    p = get_profile()
+    return {**spending_goals.goals_summary(p), "impact": planner.spending_goals_impact(p, n_sims=1000)}
 
 
 def _pensions() -> list[dict]:
@@ -724,19 +668,14 @@ def _survivor(a: dict) -> dict:
 
 
 def _scenarios(a: dict) -> dict:
-    from models import Scenario
-
-    return {"saved": [x.to_dict() for x in db.session().query(Scenario).order_by(Scenario.id)], "presets": scenarios.presets_public()}
+    return planner.list_scenarios()
 
 
 def _compare_scenarios(a: dict) -> dict:
-    from models import Scenario
-
     p = get_profile()
     ids = [int(i) for i in a.get("ids") or []]
-    names = [n for n in a.get("presets") or [] if n in scenarios.PRESETS]
-    saved = list(db.session().query(Scenario).filter(Scenario.id.in_(ids))) if ids else []
-    return planner.scenario_compare(p, saved, [scenarios.preset(n, p, a.get("n")) for n in names])
+    names = list(a.get("presets") or [])
+    return planner.compare_scenarios_query(p, ids, names, n=a.get("n"), strict_presets=False)
 
 
 def _tornado(a: dict) -> dict:
@@ -766,9 +705,7 @@ def _roth(a: dict) -> dict:
 
 
 def _rmd(a: dict) -> dict:
-    from routes.rmd_routes import report
-
-    return report(get_profile(), float(a.get("qcd_annual") or 0), float(a.get("real_return") or 0.03))
+    return rmd.report(get_profile(), float(a.get("qcd_annual") or 0), float(a.get("real_return") or 0.03))
 
 
 def _inherited(a: dict) -> dict:
@@ -782,9 +719,7 @@ def _inherited(a: dict) -> dict:
 
 
 def _early_access() -> dict:
-    from routes.early_access_routes import accounts_report
-
-    return {"accounts": accounts_report(get_profile()), "exceptions": early_access.exceptions(), "penalty_rate": 0.10}
+    return {"accounts": early_access.accounts_report(get_profile()), "exceptions": early_access.exceptions(), "penalty_rate": 0.10}
 
 
 def _sepp(a: dict) -> dict:
@@ -820,9 +755,7 @@ def _hsa(a: dict) -> dict:
 
 
 def _tax_estimate(a: dict) -> dict:
-    from routes.tax_routes import estimate
-
-    return estimate(a)
+    return tax.estimate(a, get_profile())
 
 
 def _liabilities_rows() -> list[Liability]:
@@ -1027,7 +960,7 @@ HANDLERS = {
 def _cash_plan(a: dict) -> dict:
     p = get_profile()
     market, _ = market_data.market_inputs(current_app.config["FRED_API_KEY"])
-    mmf = p.current_money_market_yield if p.money_market_yield_override else max(market.tbill_3m - 0.0015, 0)
+    mmf = planner.effective_mmf_yield(p, market)
     opts = {k: float(a[k]) for k in ("ladder_amount", "cd_yield", "ibond_rate") if a.get(k) is not None}
     return cash_plan.build(db.session(), p, market, mmf, opts)
 

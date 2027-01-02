@@ -5,8 +5,7 @@ import db
 from models import SpendingGoal
 from routes._helpers import get_profile
 from schemas import SpendingGoalIn
-from services import household, planner
-from services import spending as spending_svc
+from services import planner
 from services import spending_goals as goals_svc
 
 bp = Blueprint("spending_goals", __name__, url_prefix="/api")
@@ -19,22 +18,9 @@ def _payload():
         return None, (jsonify(error=e.errors(include_url=False, include_context=False)), 422)
 
 
-def goals_summary() -> dict:
-    """Goals plus lifetime cost by goal; shared with the chat tool."""
-    profile = get_profile()
-    goals = db.session().query(SpendingGoal).order_by(SpendingGoal.sort_order, SpendingGoal.id).all()
-    ppl = household.people(profile)
-    ages = {p.key: p.age_now for p in ppl}
-    retire_years = household.year_index(profile.target_retirement_age - profile.current_age)
-    years = max(int(95 - profile.current_age), 1)
-    smodel = spending_svc.load(getattr(profile, "spending_model", None))
-    sm = goals_svc.summarize(goals, ages, retire_years, years, smodel)
-    return {"goals": [g.to_dict() for g in goals], "costs": sm["goals"], **{k: sm[k] for k in ("lifetime_real", "lifetime_nominal", "rows")}}
-
-
 @bp.get("/spending-goals")
 def goals_list():
-    return jsonify(goals_summary())
+    return jsonify(goals_svc.goals_summary(get_profile()))
 
 
 @bp.get("/spending-goals/presets")

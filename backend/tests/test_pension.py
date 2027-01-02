@@ -151,3 +151,34 @@ def test_planner_pension_income_moves_with_retirement_age(client, stub_pdf):
         db.session().commit()
         without = planner.run_fire(p, n_sims=1000, detail=False)["success_rate"]
         assert with_pension >= without
+
+
+def test_chat_fire_includes_pensions(client, stub_pdf):
+    import json
+
+    import db
+    from models import Holding
+    from routes._helpers import get_profile
+    from services import chat_tools
+
+    _profile(client)
+    client.put("/api/profile", json={"monthly_expenses_retirement": 4000})
+    acct = client.post("/api/accounts", json={"name": "Brokerage", "tax_bucket": "TAXABLE_BROKERAGE"}).get_json()
+    with client.application.app_context():
+        s = db.session()
+        s.add(Holding(account_id=acct["id"], symbol="VTI", shares=1000, cost_basis_total=200_000, market_value=300_000))
+        s.commit()
+    stub_pdf(stmt(**ANDREA))
+    assert _upload(client, "").status_code == 201
+    with client.application.app_context():
+        p = get_profile()
+        direct = planner.run_fire(p, n_sims=5000, detail=False)["success_rate"]
+        chat_res = json.loads(chat_tools.dispatch("run_fire_scenario", {}))
+        assert chat_res["success_rate"] == direct
+        from models import Pension
+
+        for row in db.session().query(Pension).all():
+            db.session().delete(row)
+        db.session().commit()
+        without = planner.run_fire(p, n_sims=5000, detail=False)["success_rate"]
+        assert direct > without

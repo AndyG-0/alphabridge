@@ -180,8 +180,8 @@ def overlap_matrix(funds: dict[str, dict[str, float]]) -> list[dict]:
 def portfolio_xray() -> dict:
     import db
     from models import Account
-    from routes._helpers import get_profile
     from services import market_data as md
+    from services.profile import get_profile
 
     holdings = [
         {"symbol": h.symbol, "ticker": h.proxy_ticker or h.symbol, "asset_class": h.asset_class, "value": h.market_value}

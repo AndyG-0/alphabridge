@@ -183,3 +183,22 @@ def total_tax(
 def effective_rate_estimate(income: float, status: str, year: int, state: str | None = None) -> float:
     """Blended rate on wage-like income; used where the app previously assumed a flat `effective_tax_rate`."""
     return float(total_tax(ordinary=income, status=status, year=year, state=state)["effective_rate"])
+
+
+def estimate(args: dict[str, Any], profile: Any = None) -> dict[str, Any]:
+    """Tax estimate for explicit amounts; anything omitted defaults from the profile (household wages, filing status, state). Shared by route and chat tool."""
+    from services.profile import get_profile
+
+    p = profile if profile is not None else get_profile()
+    wages = (p.annual_income or 0) + (p.spouse_annual_income or 0)
+    ordinary = args.get("ordinary")
+    out = total_tax(
+        ordinary=float(wages if ordinary is None else ordinary),
+        qualified=float(args.get("qualified") or 0),
+        social_security=float(args.get("social_security") or 0),
+        status=args.get("status") or p.tax_filing_status,
+        year=int(args.get("year") or date.today().year),
+        state=args.get("state") or p.state,
+        state_flat_rate=float(args["state_flat_rate"]) if args.get("state_flat_rate") is not None else None,
+    )
+    return {**out, "retrieved_on": retrieved_on().isoformat()}

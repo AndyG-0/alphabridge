@@ -38,6 +38,7 @@ _.sec_filing_citations_json
 _.added_at
 _.SELF  # CoverageChoiceIn keys
 _.SPOUSE
+_.spouse_retire_age  # FireQuery field read via getattr in profile_overrides()
 
 # services: fields filled from parsed documents or LLM output
 _.excess_credits  # ingestion.ParsedPension: kept on the parsed record next to the other credits; nothing reads it yet

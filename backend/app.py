@@ -33,7 +33,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     # Migrate on every start (also on the debug reloader's restarts); tests build their schema with create_all instead.
     db.init_db(app.config["DATABASE_URL"], auto_migrate=not app.config.get("TESTING"))
     with app.app_context():
-        from routes._helpers import get_profile
+        from services.profile import get_profile
 
         get_profile()  # ensure the default single-user profile exists
 

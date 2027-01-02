@@ -318,3 +318,137 @@ class SpendingGoalIn(BaseModel):
         if self.end_value is not None and self.end_basis == self.start_basis and self.end_value <= self.start_value:
             raise ValueError("end must be after start")
         return self
+
+
+def _clamp_opt(v, lo: float | None = None, hi: float | None = None):
+    if v is None or v == "":
+        return None
+    x = float(v)
+    if lo is not None:
+        x = max(x, lo)
+    if hi is not None:
+        x = min(x, hi)
+    return x
+
+
+FIRE_PROFILE_FIELDS: dict[str, str] = {
+    "retire_age": "target_retirement_age",
+    "spouse_retire_age": "spouse_target_retirement_age",
+    "monthly_expenses_retirement": "monthly_expenses_retirement",
+    "monthly_contribution": "monthly_contribution",
+    "social_security_monthly": "social_security_monthly",
+    "spouse_social_security_monthly": "spouse_social_security_monthly",
+    "ss_claim_age": "ss_claim_age",
+    "spouse_ss_claim_age": "spouse_ss_claim_age",
+    "aca_benchmark_premium_monthly": "aca_benchmark_premium_monthly",
+    "ltc_years": "ltc_years",
+    "monthly_expenses_current": "monthly_expenses_current",
+    "target_success_rate": "target_success_rate",
+    "health_oop_annual": "health_oop_annual",
+    "medicare_monthly_per_person": "medicare_monthly_per_person",
+    "ltc_annual": "ltc_annual",
+    "ltc_start_age": "ltc_start_age",
+}
+
+
+class FireQuery(BaseModel):
+    """Shared what-if parameters for /api/planner/fire and the run_fire_scenario chat/MCP tool.
+
+    Values outside a field's safe range are clamped rather than rejected so routes and tools stay consistent.
+    """
+
+    retire_age: float | None = None
+    spouse_retire_age: float | None = None
+    monthly_expenses_retirement: float | None = None
+    monthly_contribution: float | None = None
+    social_security_monthly: float | None = None
+    spouse_social_security_monthly: float | None = None
+    ss_claim_age: float | None = None
+    spouse_ss_claim_age: float | None = None
+    aca_benchmark_premium_monthly: float | None = None
+    ltc_years: float | None = None
+    monthly_expenses_current: float | None = None
+    target_success_rate: float | None = None
+    health_oop_annual: float | None = None
+    medicare_monthly_per_person: float | None = None
+    ltc_annual: float | None = None
+    ltc_start_age: float | None = None
+    state: str | None = None
+    meets_community_engagement: bool | None = None
+    guardrails: bool | None = None
+    rule_of_55: bool = False
+    sims: int = 5000
+    add_purchase_amount: float | None = None
+    add_purchase_year: int | None = None
+
+    @field_validator("retire_age", mode="before")
+    @classmethod
+    def _clamp_retire_age(cls, v):
+        return _clamp_opt(v, 30, 75)
+
+    @field_validator("spouse_retire_age", mode="before")
+    @classmethod
+    def _clamp_spouse_retire_age(cls, v):
+        return _clamp_opt(v, 0, 75)
+
+    @field_validator("monthly_expenses_retirement", mode="before")
+    @classmethod
+    def _clamp_spend(cls, v):
+        return _clamp_opt(v, 0, 100_000)
+
+    @field_validator("ss_claim_age", "spouse_ss_claim_age", mode="before")
+    @classmethod
+    def _clamp_ss_age(cls, v):
+        return _clamp_opt(v, 62, 70)
+
+    @field_validator("target_success_rate", mode="before")
+    @classmethod
+    def _clamp_target(cls, v):
+        return _clamp_opt(v, 0.5, 0.99)
+
+    @field_validator("ltc_years", mode="before")
+    @classmethod
+    def _clamp_ltc_years(cls, v):
+        return _clamp_opt(v, 0, 15)
+
+    @field_validator("ltc_start_age", mode="before")
+    @classmethod
+    def _clamp_ltc_start_age(cls, v):
+        return _clamp_opt(v, 50, 100)
+
+    @field_validator(
+        "monthly_contribution",
+        "social_security_monthly",
+        "spouse_social_security_monthly",
+        "aca_benchmark_premium_monthly",
+        "monthly_expenses_current",
+        "health_oop_annual",
+        "medicare_monthly_per_person",
+        "ltc_annual",
+        mode="before",
+    )
+    @classmethod
+    def _clamp_nonneg(cls, v):
+        return _clamp_opt(v, 0)
+
+    @field_validator("sims", mode="before")
+    @classmethod
+    def _clamp_sims(cls, v):
+        if v is None or v == "":
+            return 5000
+        return int(min(max(int(v), 200), 20_000))
+
+    @field_validator("state", mode="before")
+    @classmethod
+    def _norm_state(cls, v):
+        if not v:
+            return None
+        return str(v).strip().upper()[:2] or None
+
+    def profile_overrides(self) -> dict:
+        out = {col: getattr(self, key) for key, col in FIRE_PROFILE_FIELDS.items() if getattr(self, key) is not None}
+        if self.state:
+            out["state"] = self.state
+        if self.meets_community_engagement is not None:
+            out["meets_community_engagement"] = self.meets_community_engagement
+        return out
