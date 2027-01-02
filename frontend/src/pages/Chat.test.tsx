@@ -39,9 +39,14 @@ describe('Chat sessions', () => {
   })
 
   it('creates a session on first send and moves the URL to it', async () => {
+    let fetchedCreated = false
     server.use(
       http.get('*/api/chat/sessions', () => HttpResponse.json([])),
       http.post('*/api/chat/sessions', () => HttpResponse.json({ ...s1, id: 5, messages: [] }, { status: 201 })),
+      http.get('*/api/chat/sessions/5', () => {
+        fetchedCreated = true
+        return HttpResponse.json({ ...s1, id: 5, messages: [] })
+      }),
       http.post('*/api/chat/sessions/5/messages', () =>
         HttpResponse.json({
           session: { ...s1, id: 5 },
@@ -55,6 +60,43 @@ describe('Chat sessions', () => {
     await user.type(screen.getByPlaceholderText('Ask about your plan…'), 'hello{Enter}')
     expect(await screen.findByText('hi there')).toBeInTheDocument()
     expect(screen.getByTestId('where')).toHaveTextContent('/chat/5')
+    expect(fetchedCreated).toBe(false)
+  })
+
+  it('clears messages and notes when starting a new chat and loads another session', async () => {
+    const s2 = { id: 2, title: 'Tax plan', title_source: 'auto', updated_at: '2026-01-02', message_count: 1 }
+    server.use(
+      http.get('*/api/chat/sessions', () => HttpResponse.json([s1, s2])),
+      http.get('*/api/chat/sessions/1', () =>
+        HttpResponse.json({
+          ...s1,
+          scenario: 'Retire at 52',
+          memory: 'Keep cash buffer',
+          messages: [{ id: 1, role: 'user', content: 'First session msg', tools: [] }],
+        }),
+      ),
+      http.get('*/api/chat/sessions/2', () =>
+        HttpResponse.json({
+          ...s2,
+          scenario: '',
+          memory: '',
+          messages: [{ id: 2, role: 'assistant', content: 'Second session msg', tools: [] }],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAt('/chat/1')
+    expect(await screen.findByText('First session msg')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Retire at 52')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/chat')
+    expect(screen.queryByText('First session msg')).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue('Retire at 52')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Tax plan' }))
+    expect(await screen.findByText('Second session msg')).toBeInTheDocument()
+    expect(screen.queryByText('First session msg')).not.toBeInTheDocument()
   })
 
   it('renders assistant markdown but keeps user text plain', async () => {
