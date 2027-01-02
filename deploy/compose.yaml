@@ -1,6 +1,6 @@
 # AlphaBridge server install from published images. Docs: docs/install.md
 #   docker compose up -d --wait        (or: podman compose up -d)
-# Channel: ALPHABRIDGE_VERSION=stable (default), edge, or a pinned release such as 0.3.1 (set it in .env).
+# Channel: ALPHABRIDGE_VERSION=stable (default), edge, or a pinned release such as v0.3.1 (set it in .env).
 # Optional profiles: --profile postgres (bundled Postgres), --profile mcp (read-only MCP server on 127.0.0.1:5002).
 name: alphabridge
 
