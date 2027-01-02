@@ -19,7 +19,10 @@ def boom_app():
     return app
 
 
-def test_unhandled_exception_does_not_leak_details(boom_app, caplog):
+def test_unhandled_exception_does_not_leak_details(boom_app, monkeypatch, caplog):
+    import app as app_module
+
+    monkeypatch.setattr(app_module.log, "disabled", False)  # migration tests' alembic fileConfig disables existing loggers
     caplog.set_level(logging.ERROR, logger="alphabridge")
     c = boom_app.test_client()
     r = c.get("/api/test-boom", headers={"X-Request-ID": "req-abc-123"})

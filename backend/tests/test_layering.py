@@ -92,6 +92,11 @@ def test_route_and_chat_tool_parity(client, monkeypatch):
         assert tool_clamped["assumptions_used"]["monthly_expenses_retirement"] == 0
         assert tool_clamped["success_rate"] == route_clamped["success_rate"]
 
+        # Null rule_of_55 from chat/MCP tool calls defaults to False instead of failing validation
+        tool_null_r55 = json.loads(chat_tools.dispatch("run_fire_scenario", {"rule_of_55": None}))
+        assert "error" not in tool_null_r55
+        assert tool_null_r55["success_rate"] == route_fire["success_rate"]
+
         # Events
         assert json.loads(chat_tools.dispatch("get_planned_events", {})) == client.get("/api/planner/events").get_json()
 

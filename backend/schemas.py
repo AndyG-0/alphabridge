@@ -431,6 +431,13 @@ class FireQuery(BaseModel):
     def _clamp_nonneg(cls, v):
         return _clamp_opt(v, 0)
 
+    @field_validator("rule_of_55", mode="before")
+    @classmethod
+    def _default_rule_of_55(cls, v):
+        if v is None or v == "":
+            return False
+        return v
+
     @field_validator("sims", mode="before")
     @classmethod
     def _clamp_sims(cls, v):
