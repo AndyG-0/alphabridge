@@ -47,3 +47,14 @@ def compare(options: list, drugs: dict[int, object], ages: dict[str, float], yea
             rows.append({"id": o.id, "name": o.name, "annual": annual_cost(o, year, 1, drugs.get(o.drug_option_id or 0)), "verified": o.verified})
         out.append({"person": key, "age": round(age, 1), "aca_net": (aca_net or {}).get(key), "options": rows})
     return out
+
+
+def list_with_choice(profile=None) -> dict:
+    """Coverage options plus the profile's chosen option per person; shared by the route and chat tool."""
+    import db
+    from models import CoverageOption
+    from services.profile import get_profile
+
+    prof = profile if profile is not None else get_profile()
+    opts = db.session().query(CoverageOption).order_by(CoverageOption.sort_order, CoverageOption.id).all()
+    return {"options": [o.to_dict() for o in opts], "choice": prof.coverage_choice or {}}

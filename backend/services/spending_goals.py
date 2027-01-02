@@ -91,3 +91,21 @@ def summarize(goals, ages_now: dict[str, float], retire_years: float, years: int
         "lifetime_nominal": sum(p["lifetime_nominal"] for p in per),
         "rows": [r for r in rows if r["total"]],
     }
+
+
+def goals_summary(profile=None) -> dict:
+    """Goals plus lifetime cost by goal; shared by the route and the chat tool."""
+    import db
+    from models import SpendingGoal
+    from services import household
+    from services.profile import get_profile
+
+    prof = profile if profile is not None else get_profile()
+    goals = db.session().query(SpendingGoal).order_by(SpendingGoal.sort_order, SpendingGoal.id).all()
+    ppl = household.people(prof)
+    ages = {p.key: p.age_now for p in ppl}
+    retire_years = household.year_index(prof.target_retirement_age - prof.current_age)
+    years = max(int(95 - prof.current_age), 1)
+    smodel = spending_svc.load(getattr(prof, "spending_model", None))
+    sm = summarize(goals, ages, retire_years, years, smodel)
+    return {"goals": [g.to_dict() for g in goals], "costs": sm["goals"], **{k: sm[k] for k in ("lifetime_real", "lifetime_nominal", "rows")}}

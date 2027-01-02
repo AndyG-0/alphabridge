@@ -1,7 +1,7 @@
 """Required minimum distributions and QCDs (SECURE 2.0). Tables live in data/rmd_tables.json (IRS Pub 590-B, Notice 2025-67).
 
-Pure math, no I/O. Amounts are in the caller's dollars; `balance` is the prior Dec 31 balance. The Table II joint-life divisor
-(spouse sole beneficiary more than 10 years younger) is not tabulated: `joint_life_applies` flags that case so callers can warn,
+Pure math helpers plus `report()` (DB query shared by the route and chat tool). Amounts are in the caller's dollars; `balance` is the prior Dec 31 balance.
+The Table II joint-life divisor (spouse sole beneficiary more than 10 years younger) is not tabulated: `joint_life_applies` flags that case so callers can warn,
 and the Uniform table is used, which overstates the RMD slightly."""
 
 import json
@@ -151,4 +151,58 @@ def forced_bracket(rmd_amount: float, other_ordinary: float, social_security: fl
         "irmaa_jump": with_["irmaa"]["tier"] > without["irmaa"]["tier"],
         "extra_tax": with_["total"] - without["total"],
         "taxable_social_security_added": with_["taxable_social_security"] - without["taxable_social_security"],
+    }
+
+
+def _pretax_by_owner() -> dict[str, float]:
+    import db
+    from models import Account
+
+    out = {"SELF": 0.0, "SPOUSE": 0.0}
+    for a in db.session().query(Account).filter(Account.tax_bucket == "PRE_TAX_401K"):
+        out["SPOUSE" if a.owner == "SPOUSE" else "SELF"] += sum(h.market_value for h in a.holdings)
+    return out
+
+
+def report(profile: Any, qcd_annual: float = 0.0, real_return: float = 0.03) -> dict[str, Any]:
+    """RMD projection per person plus what the combined RMDs do to the household's bracket; shared by the route and the chat tool."""
+    from datetime import date
+
+    today = date.today()
+    bal = _pretax_by_owner()
+    people = [("SELF", profile.birth_date, profile.current_age, profile.spouse_age > 0)]
+    if profile.spouse_birth_date:
+        people.append(("SPOUSE", profile.spouse_birth_date, profile.spouse_age, True))
+    out: list[dict[str, Any]] = []
+    by_year: dict[int, dict[str, float]] = {}
+    for key, birth, age_now, has_spouse in people:
+        other_age = profile.spouse_age if key == "SELF" else profile.current_age
+        proj = projection(
+            bal[key],
+            birth.year,
+            today.year,
+            real_return=real_return,
+            qcd_annual=qcd_annual / len(people),
+            spouse_age_now=int(other_age) if has_spouse and other_age else None,
+            spouse_sole_beneficiary=has_spouse,
+            age_now=int(age_now),
+        )
+        for r in proj["rows"]:
+            by_year.setdefault(r["year"], {"rmd": 0.0, "qcd": 0.0})
+            by_year[r["year"]]["rmd"] += r["rmd"]
+            by_year[r["year"]]["qcd"] += r["qcd"]
+        out.append({"owner": key, "pretax_balance": bal[key], **proj})
+    ss_year = (profile.social_security_monthly + (profile.spouse_social_security_monthly if profile.spouse_birth_date else 0)) * 12
+    status = getattr(profile, "tax_filing_status", "SINGLE")
+    forced = None
+    live = {y: v for y, v in by_year.items() if v["rmd"] > 0}
+    if live:
+        peak = max(live, key=lambda y: live[y]["rmd"])
+        forced = {"year": peak, "rmd": live[peak]["rmd"], **forced_bracket(live[peak]["rmd"], 0.0, ss_year, status, peak, qcd=live[peak]["qcd"])}
+    return {
+        "people": out,
+        "household_by_year": [{"year": y, **v} for y, v in sorted(by_year.items()) if v["rmd"] > 0],
+        "peak_year_bracket": forced,
+        "qcd_limit": qcd_limit(today.year),
+        "retrieved_on": retrieved_on(),
     }

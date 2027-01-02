@@ -27,25 +27,11 @@ from services import (
     tax_lots,
     xray,
 )
+from services.errors import ParseFailed
 from services.importers import ibkr, mapper, ofx
+from services.serializers import account_dict, holding_dict
 
 bp = Blueprint("portfolio", __name__, url_prefix="/api")
-
-
-def holding_dict(h: Holding) -> dict:
-    return {
-        c: getattr(h, c)
-        for c in ("id", "account_id", "symbol", "name", "shares", "cost_basis_total", "current_price", "market_value", "asset_class", "proxy_ticker")
-    } | {"last_updated": h.last_updated.isoformat() if h.last_updated else None}
-
-
-def account_dict(a: Account, with_holdings=True) -> dict:
-    d = {c: getattr(a, c) for c in ("id", "name", "institution", "tax_bucket", "risk_tier", "is_restricted_plan", "owner", "is_current_employer_plan")}
-    d["total"] = sum(h.market_value for h in a.holdings)
-    d["bucket"] = ingestion.classify_account(a)
-    if with_holdings:
-        d["holdings"] = [holding_dict(h) for h in a.holdings]
-    return d
 
 
 @bp.get("/institutions")
@@ -311,11 +297,17 @@ def ingest():
                     return jsonify(error="This is a lot-level cost-basis export. Use 'Import tax lots' so it isn't read as positions."), 422
                 else:
                     result = ingestion.parse_csv(text)
+    except ParseFailed as e:
+        s = db.session()
+        s.add(IngestionLog(filename=name, account_id=account_id, status="ERROR", message=e.message[:500]))
+        s.commit()
+        raise
     except Exception as e:
+        current_app.logger.warning("portfolio ingest parse failed for %s", name, exc_info=True)
         s = db.session()
         s.add(IngestionLog(filename=name, account_id=account_id, status="ERROR", message=str(e)[:500]))
         s.commit()
-        return jsonify(error=f"Could not parse {name}: {e}"), 422
+        raise ParseFailed(f"Could not parse {name}; see import history for details.") from e
     if result.pension:
         if any(c["level"] == "fail" for c in result.checks):
             return jsonify(error="The statement's arithmetic doesn't add up; nothing was imported.", checks=result.checks), 422

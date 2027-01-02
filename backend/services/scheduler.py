@@ -52,8 +52,8 @@ def weekly_screen(app):
 def daily_checks(app):
     with app.app_context():
         import db
-        from routes._helpers import get_profile
         from services import market_data, notifier, planner
+        from services.profile import get_profile
 
         s = db.session()
         p = get_profile()
@@ -158,8 +158,8 @@ def action_alerts(app):
     """Announce new high-priority to-dos once each (dedupe by action key)."""
     with app.app_context():
         import db
-        from routes._helpers import get_profile
         from services import actions
+        from services.profile import get_profile
 
         actions.notify_new(db.session(), get_profile())
 

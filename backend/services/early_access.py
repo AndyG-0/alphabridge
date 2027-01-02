@@ -1,4 +1,4 @@
-"""Penalty-free access to retirement money before 59.5 (IRC 72(t)). Pure math, no I/O. Data lives in data/early_access_rules.json."""
+"""Penalty-free access to retirement money before 59.5 (IRC 72(t)). Pure math helpers plus `accounts_report()`. Data lives in data/early_access_rules.json."""
 
 import json
 from datetime import date
@@ -168,3 +168,33 @@ def rollover_advice(access: dict, is_current_employer: bool) -> dict:
         "action": "consider_roll",
         "reason": "Old-employer plan with no Rule of 55 benefit: roll to an IRA if it lowers fees, widens the fund menu or enables Roth conversions. IRA creditor protection is weaker, and a pre-tax IRA balance breaks backdoor-Roth math.",  # noqa: E501
     }
+
+
+def _person(profile, owner: str):
+    spouse = owner == "SPOUSE"
+    birth = profile.spouse_birth_date if spouse else profile.birth_date
+    retire = (profile.spouse_target_retirement_age or profile.target_retirement_age) if spouse else profile.target_retirement_age
+    return birth, retire
+
+
+def accounts_report(profile) -> list[dict]:
+    """Pre-tax accounts with penalty-free access dates; shared by the route and the chat tool."""
+    import db
+    from models import Account
+
+    accounts = []
+    for a in db.session().query(Account).filter(Account.tax_bucket == PRETAX).order_by(Account.id):
+        birth, retire = _person(profile, a.owner)
+        access = account_access(a, birth, retire, a.is_current_employer_plan)
+        accounts.append(
+            {
+                "id": a.id,
+                "name": a.name,
+                "owner": a.owner,
+                "balance": sum(h.market_value for h in a.holdings),
+                "is_current_employer_plan": a.is_current_employer_plan,
+                **access,
+                "rollover": rollover_advice(access, a.is_current_employer_plan),
+            }
+        )
+    return accounts

@@ -5,6 +5,7 @@ import db
 from models import CoverageOption
 from routes._helpers import get_profile
 from schemas import CoverageChoiceIn, CoverageOptionIn
+from services import coverage as coverage_svc
 from services import household
 
 bp = Blueprint("coverage", __name__, url_prefix="/api")
@@ -30,9 +31,7 @@ def _payload():
 
 @bp.get("/coverage-options")
 def coverage_list():
-    s = db.session()
-    opts = s.query(CoverageOption).order_by(CoverageOption.sort_order, CoverageOption.id).all()
-    return jsonify(options=[o.to_dict() for o in opts], choice=get_profile().coverage_choice or {})
+    return jsonify(coverage_svc.list_with_choice(get_profile()))
 
 
 @bp.post("/coverage-options")

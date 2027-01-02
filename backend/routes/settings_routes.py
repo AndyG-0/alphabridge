@@ -6,6 +6,7 @@ import db
 from schemas import LLMConfigIn, NotificationConfigIn
 from services import notifier
 from services.crypto import encrypt
+from services.errors import llm_error_message
 from services.llm_router import PROVIDER_ENV, LLMNotConfigured, complete, get_config, has_api_key
 
 bp = Blueprint("settings", __name__, url_prefix="/api/settings")
@@ -60,10 +61,10 @@ def llm_test():
         out = complete("fast", "You are a connectivity test.", "Reply with the single word: pong", max_tokens=20)
     except LLMNotConfigured as e:
         return jsonify(ok=False, error=str(e)), 400
-    except Exception:
+    except Exception as e:
         # Provider errors can echo request details; keep them in the server log only.
         log.warning("LLM connectivity test failed", exc_info=True)
-        return jsonify(ok=False, error="The LLM provider call failed; check the server log for details."), 502
+        return jsonify(ok=False, error=llm_error_message(e)), 502
     return jsonify(ok=True, reply=out.strip()[:50])
 
 

@@ -410,7 +410,7 @@ def _token_cap() -> int | None:
 
 
 def _limit() -> float:
-    from routes._helpers import get_profile
+    from services.profile import get_profile
 
     return get_profile().sector_concentration_limit
 

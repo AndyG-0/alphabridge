@@ -150,7 +150,7 @@ def test_chat_tools_return_python_computed_json_only(app, monkeypatch):
 
     assert json.loads(chat_tools.dispatch("nope", {})) == {"error": "unknown tool nope"}
     monkeypatch.setitem(chat_tools.HANDLERS, "boom", lambda a: 1 / 0)
-    assert "ZeroDivisionError" in json.loads(chat_tools.dispatch("boom", {}))["error"]
+    assert json.loads(chat_tools.dispatch("boom", {})) == {"error": "tool failed"}
     monkeypatch.setitem(chat_tools.HANDLERS, "big", lambda a: ["x" * 100] * 1000)
     assert chat_tools.dispatch("big", {}).endswith("[truncated]")
     with app.app_context():

@@ -1,14 +1,5 @@
-import db
-from models import UserProfile
-from userctx import current_user_id
+"""Re-export kept for route and test callers; the implementation lives in services.profile."""
 
+from services.profile import get_profile
 
-def get_profile() -> UserProfile:
-    s = db.session()
-    uid = current_user_id()
-    p = s.get(UserProfile, uid)
-    if p is None:
-        p = UserProfile(id=uid)
-        s.add(p)
-        s.commit()
-    return p
+__all__ = ["get_profile"]

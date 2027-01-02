@@ -7,6 +7,7 @@ from services import market_data
 from services import research_extras as rx
 from services import research_pipeline as rp
 from services import research_watch as rw
+from services.errors import Unavailable
 from services.llm_router import LLMNotConfigured
 
 bp = Blueprint("research", __name__, url_prefix="/api/research")
@@ -105,9 +106,9 @@ def insiders(sym: str):
         return jsonify(error="Invalid symbol"), 400
     try:
         return jsonify(rw.insiders_for(sym.upper(), current_app.config["EDGAR_IDENTITY"]))
-    except Exception:
+    except Exception as e:
         current_app.logger.exception("insiders: SEC data unavailable")
-        return jsonify(error="SEC data unavailable"), 503
+        raise Unavailable("SEC data unavailable") from e
 
 
 class WatchIn(BaseModel):

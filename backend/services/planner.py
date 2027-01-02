@@ -5,7 +5,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import db
-from models import Account, Asset, AssumptionOverride, CoverageOption, Liability, Pension, PlannedEvent, RunSnapshot, SpendingGoal
+from models import Account, AllowedPlanMenu, Asset, AssumptionOverride, CoverageOption, Liability, Pension, PlannedEvent, RunSnapshot, Scenario, SpendingGoal
 from services import aca, cash_optimizer, household, income_streams, ingestion, state_rules
 from services import assets as assets_svc
 from services import assumptions as assumptions_svc
@@ -247,15 +247,20 @@ def _phases(profile, inp: qe.FireInputs, fl, spend: float) -> list[dict]:
     return out
 
 
-def run_fire(profile, n_sims=5000, rule_of_55=False, seed=42, events=None, guardrails=None, detail=True, shock=0.0, goals=None) -> dict:
+def effective_mmf_yield(profile, market) -> float:
+    """Money-market yield for cash rules: user override when set, else 3-month T-bill minus a 15bp fund fee."""
+    return profile.current_money_market_yield if profile.money_market_yield_override else max(market.tbill_3m - 0.0015, 0)
+
+
+def run_fire(profile, n_sims=5000, rule_of_55=False, seed=42, extra_events=None, guardrails=None, detail=True, shock=0.0, goals=None) -> dict:
     s = db.session()
     accts = s.query(Account).all()
     rule_of_55 = rule_of_55 or any(
         a.is_current_employer_plan and a.tax_bucket == "PRE_TAX_401K" and a.owner != "SPOUSE" for a in accts
     )  # flagging your plan opts in
     debts = s.query(Liability).all()
-    base_events = s.query(PlannedEvent).all() if events is None else events
-    pensions = s.query(Pension).all() if events is None else []
+    base_events = [*s.query(PlannedEvent).all(), *(extra_events or ())]
+    pensions = s.query(Pension).all()
 
     def events_for(age):  # pension benefits move with the retirement age being tried
         return [*base_events, *pension_svc.virtual_events(pensions, profile, age)]
@@ -938,3 +943,82 @@ def spending_goals_impact(profile, n_sims: int = 2000, seed: int = 42) -> dict:
         "median_final_real_with": with_.get("median_final_real"),
         "target_success_rate": with_["target_success_rate"],
     }
+
+
+def run_fire_query(profile, query) -> tuple[dict, dict]:
+    """Run FIRE from a validated/clamped FireQuery; returns (result, assumptions_used). Shared by route and chat tool."""
+    from schemas import FIRE_PROFILE_FIELDS
+
+    overrides = query.profile_overrides()
+    base_dict = profile.to_dict()
+    merged = base_dict | overrides
+    target_profile = SimpleNamespace(**merged) if overrides else profile
+    extra_events = []
+    if query.add_purchase_amount and query.add_purchase_year:
+        extra_events.append(
+            SimpleNamespace(
+                name="What-if purchase",
+                kind="PURCHASE",
+                amount=float(query.add_purchase_amount),
+                start_year=int(query.add_purchase_year),
+                repeat_every_years=0,
+                repeat_until_year=None,
+                owner="JOINT",
+                financed=False,
+                down_payment=0.0,
+                loan_apr=0.0,
+                loan_term_months=60,
+                is_home_sale=False,
+            )
+        )
+    res = run_fire(
+        target_profile,
+        n_sims=query.sims,
+        rule_of_55=query.rule_of_55,
+        extra_events=extra_events,
+        guardrails=query.guardrails,
+    )
+    assumptions_used = {k: merged[col] for k, col in FIRE_PROFILE_FIELDS.items()}
+    return res, assumptions_used
+
+
+def list_events() -> list[dict]:
+    """Planned events ordered by start year then id; shared by route and chat tool."""
+    return [e.to_dict() for e in db.session().query(PlannedEvent).order_by(PlannedEvent.start_year, PlannedEvent.id)]
+
+
+def list_scenarios() -> dict:
+    """Saved scenarios plus built-in presets; shared by route and chat tool."""
+    return {"saved": [x.to_dict() for x in db.session().query(Scenario).order_by(Scenario.id)], "presets": scen_svc.presets_public()}
+
+
+def compare_scenarios_query(
+    profile, ids: list[int], preset_names: list[str], n: float | None = None, n_sims: int = 1500, *, strict_presets: bool = True
+) -> dict:
+    """Load saved scenarios and presets and run scenario_compare; shared by route and chat tool."""
+    if strict_presets:
+        bad = [name for name in preset_names if name not in scen_svc.PRESETS]
+        if bad:
+            raise ValueError(f"unknown presets: {bad}")
+        valid_presets = preset_names
+    else:
+        valid_presets = [name for name in preset_names if name in scen_svc.PRESETS]
+    saved = list(db.session().query(Scenario).filter(Scenario.id.in_(ids))) if ids else []
+    return scenario_compare(profile, saved, [scen_svc.preset(x, profile, n) for x in valid_presets], n_sims)
+
+
+def account_menu_grade(account_id: int, *, require_menu: bool = False) -> dict:
+    """Grade one account's 401(k) menu; shared by route and chat tool."""
+    from services.serializers import holding_dict
+
+    s = db.session()
+    acct = s.get(Account, account_id)
+    if acct is None:
+        raise LookupError("account not found")
+    menu = [
+        {c: getattr(m, c) for c in ("ticker_or_cusip", "fund_name", "asset_class", "expense_ratio")}
+        for m in s.query(AllowedPlanMenu).filter_by(account_id=acct.id)
+    ]
+    if require_menu and not menu:
+        raise ValueError("no plan menu entered for this account, so fund swaps can't be graded")
+    return grade_menu(menu, [holding_dict(h) for h in acct.holdings])

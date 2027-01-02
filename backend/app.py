@@ -37,7 +37,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     # Migrate on every start (also on the debug reloader's restarts); tests build their schema with create_all instead.
     db.init_db(app.config["DATABASE_URL"], auto_migrate=not app.config.get("TESTING"))
     with app.app_context():
-        from routes._helpers import get_profile
+        from services.profile import get_profile
 
         get_profile()  # ensure the default single-user profile exists
 
@@ -79,14 +79,22 @@ def create_app(overrides: dict | None = None) -> Flask:
     def _validation(e):
         return jsonify(error="validation", details=e.errors(include_url=False, include_context=False)), 400
 
+    from services.errors import UserError
+
+    @app.errorhandler(UserError)
+    def _user_error(e: UserError):
+        return jsonify(error=e.message), e.status
+
     @app.errorhandler(Exception)
     def _unhandled(e):
+        from flask import g
         from werkzeug.exceptions import HTTPException
 
         if isinstance(e, HTTPException):
             return jsonify(error=e.description), e.code
-        log.exception("unhandled error")
-        return jsonify(error=str(e)), 500
+        rid = g.get("request_id", "-")
+        log.exception("unhandled error (request_id=%s)", rid)
+        return jsonify(error="internal error", request_id=rid), 500
 
     @app.get("/api/health")
     def health():

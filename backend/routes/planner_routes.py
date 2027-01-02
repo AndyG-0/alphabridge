@@ -1,50 +1,42 @@
 from datetime import date
-from types import SimpleNamespace
 
 from flask import Blueprint, current_app, jsonify, request
 
 import db
-from models import Account, AllowedPlanMenu, Liability, PlannedEvent, Scenario
+from models import Liability, PlannedEvent, Scenario
 from routes._helpers import get_profile
-from routes.portfolio_routes import holding_dict
-from schemas import PlannedEventIn, ScenarioIn
+from schemas import FireQuery, PlannedEventIn, ScenarioIn
 from services import assumptions as assumptions_svc
 from services import cash_backtest, cash_plan, market_data, planner, quant_engine
 from services import ladder as ladder_svc
 from services import liabilities as liab_svc
 from services import roth as roth_svc
-from services import scenarios as scen_svc
 from services import spending as spending_svc
 from services import withdrawal_strategies as ws_svc
 from services import withdrawals as withdrawals_svc
+from services.errors import NotFound, Unavailable, UserError
 
 bp = Blueprint("planner", __name__, url_prefix="/api")
-
-
-# what-if query params -> (profile field, min, max)
-WHAT_IF = {
-    "retire_age": ("target_retirement_age", 30, 75),
-    "spouse_retire_age": ("spouse_target_retirement_age", 0, 75),
-    "spend": ("monthly_expenses_retirement", 0, 100_000),
-    "ss_claim_age": ("ss_claim_age", 62, 70),
-    "spouse_ss_claim_age": ("spouse_ss_claim_age", 62, 70),
-    "target": ("target_success_rate", 0.5, 0.99),
-}
 
 
 @bp.get("/planner/fire")
 def fire():
     p = get_profile()
-    sims = request.args.get("sims", 5000, type=int)
-    overrides = {}
-    for arg, (col, lo, hi) in WHAT_IF.items():
-        v = request.args.get(arg, type=float)
-        if v is not None:
-            overrides[col] = min(max(v, lo), hi)
-    if overrides:
-        p = SimpleNamespace(**(p.to_dict() | overrides))
     g = request.args.get("guardrails")
-    res = planner.run_fire(p, n_sims=min(max(sims, 200), 20000), rule_of_55=request.args.get("rule55") == "1", guardrails=None if g is None else g == "1")
+    query = FireQuery.model_validate(
+        {
+            "retire_age": request.args.get("retire_age", type=float),
+            "spouse_retire_age": request.args.get("spouse_retire_age", type=float),
+            "monthly_expenses_retirement": request.args.get("spend", type=float),
+            "ss_claim_age": request.args.get("ss_claim_age", type=float),
+            "spouse_ss_claim_age": request.args.get("spouse_ss_claim_age", type=float),
+            "target_success_rate": request.args.get("target", type=float),
+            "sims": request.args.get("sims", 5000, type=int),
+            "rule_of_55": request.args.get("rule55") == "1",
+            "guardrails": None if g is None else g == "1",
+        }
+    )
+    res, _ = planner.run_fire_query(p, query)
     return jsonify(res)
 
 
@@ -170,11 +162,11 @@ def assumptions_route():
 def assumptions_save():
     body = request.get_json(silent=True) or {}
     if not isinstance(body.get("overrides"), dict):
-        return jsonify({"error": "overrides object required"}), 400
+        raise UserError("overrides object required")
     try:
         return jsonify(planner.save_assumptions(body["overrides"]))
     except ValueError as e:
-        return jsonify({"error": str(e)}), 400
+        raise UserError(str(e)) from e
 
 
 @bp.get("/planner/fee-drag")
@@ -227,7 +219,7 @@ def real_estate():
 
 @bp.get("/planner/scenarios")
 def scenario_list():
-    return jsonify({"saved": [x.to_dict() for x in db.session().query(Scenario).order_by(Scenario.id)], "presets": scen_svc.presets_public()})
+    return jsonify(planner.list_scenarios())
 
 
 @bp.post("/planner/scenarios")
@@ -256,12 +248,11 @@ def scenario_compare():
     p = get_profile()
     ids = [int(i) for i in request.args.get("ids", "").split(",") if i.strip().isdigit()]
     names = [n for n in request.args.get("presets", "").split(",") if n]
-    bad = [n for n in names if n not in scen_svc.PRESETS]
-    if bad:
-        return jsonify(error=f"unknown presets: {bad}"), 400
     n = request.args.get("n", type=float)
-    saved = list(db.session().query(Scenario).filter(Scenario.id.in_(ids))) if ids else []
-    return jsonify(planner.scenario_compare(p, saved, [scen_svc.preset(x, p, n) for x in names], request.args.get("sims", 1500, type=int)))
+    try:
+        return jsonify(planner.compare_scenarios_query(p, ids, names, n=n, n_sims=request.args.get("sims", 1500, type=int), strict_presets=True))
+    except ValueError as e:
+        raise UserError(str(e)) from e
 
 
 @bp.get("/planner/tornado")
@@ -278,7 +269,7 @@ def solve():
             )
         )
     except ValueError as e:
-        return jsonify(error=str(e)), 400
+        raise UserError(str(e)) from e
 
 
 @bp.get("/planner/event-templates")
@@ -305,7 +296,7 @@ def event_from_template():
 
 @bp.get("/planner/events")
 def event_list():
-    return jsonify([e.to_dict() for e in db.session().query(PlannedEvent).order_by(PlannedEvent.start_year, PlannedEvent.id)])
+    return jsonify(planner.list_events())
 
 
 @bp.post("/planner/events")
@@ -352,10 +343,10 @@ def cash():
     p = get_profile()
     try:
         market, notes = market_data.market_inputs(current_app.config["FRED_API_KEY"])
-    except Exception:
+    except Exception as e:
         current_app.logger.exception("cash plan: market data unavailable")
-        return jsonify(error="Market data unavailable"), 503
-    mmf = p.current_money_market_yield if p.money_market_yield_override else max(market.tbill_3m - 0.0015, 0)
+        raise Unavailable("Market data unavailable") from e
+    mmf = planner.effective_mmf_yield(p, market)
     rec = planner.cash_recommendation(s, p, mmf, market)
     rec["market"] = market.__dict__
     rec["notes"] = notes
@@ -371,8 +362,9 @@ def cash_plan_route():
     try:
         market, notes = market_data.market_inputs(current_app.config["FRED_API_KEY"])
     except Exception as e:
-        return jsonify(error=f"Market data unavailable: {e}"), 503
-    mmf = p.current_money_market_yield if p.money_market_yield_override else max(market.tbill_3m - 0.0015, 0)
+        current_app.logger.exception("cash plan: market data unavailable")
+        raise Unavailable("Market data unavailable") from e
+    mmf = planner.effective_mmf_yield(p, market)
     a = request.args
     opts: dict = {}
     for k in ("ladder_amount", "cd_yield", "ibond_rate", "mmf_treasury_share"):
@@ -427,14 +419,10 @@ def cash_backtest_route():
 
 @bp.get("/planner/menu-grade/<int:aid>")
 def menu_grade(aid):
-    s = db.session()
-    a = s.get(Account, aid)
-    if a is None:
-        return jsonify(error="not found"), 404
-    menu = [
-        {c: getattr(m, c) for c in ("ticker_or_cusip", "fund_name", "asset_class", "expense_ratio")} for m in s.query(AllowedPlanMenu).filter_by(account_id=aid)
-    ]
-    return jsonify(planner.grade_menu(menu, [holding_dict(h) for h in a.holdings]))
+    try:
+        return jsonify(planner.account_menu_grade(aid, require_menu=False))
+    except LookupError as e:
+        raise NotFound() from e
 
 
 @bp.get("/planner/debt")
