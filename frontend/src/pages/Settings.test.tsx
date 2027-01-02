@@ -54,7 +54,8 @@ describe('Settings', () => {
       http.get('*/api/settings/notifications', () => HttpResponse.json(notifState)),
       http.put('*/api/settings/notifications', async ({ request }) => {
         const body = (await request.json()) as { smtp_host: string }
-        notifState = { ...notifState, smtp_host: body.smtp_host }
+        // the server normalizes the host, so the value in the field only changes once the reload syncs
+        notifState = { ...notifState, smtp_host: body.smtp_host.toLowerCase() }
         return HttpResponse.json(notifState)
       }),
       http.all('*/api/*', () => HttpResponse.json({ error: 'unused in test' }, { status: 503 })),
@@ -73,10 +74,10 @@ describe('Settings', () => {
     await user.type(webhookInput, 'https://discord.test/hook')
     const smtpHost = within(alertsCard).getByLabelText('SMTP host (fallback)')
     await user.clear(smtpHost)
-    await user.type(smtpHost, 'smtp.new.test')
+    await user.type(smtpHost, 'SMTP.NEW.TEST')
     await user.click(within(alertsCard).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.getByText('Alert settings saved')).toBeInTheDocument())
-    expect(within(alertsCard).getByDisplayValue('smtp.new.test')).toBeInTheDocument()
+    expect(await within(alertsCard).findByDisplayValue('smtp.new.test')).toBeInTheDocument()
     expect(webhookInput).toHaveValue('https://discord.test/hook')
   })
 })

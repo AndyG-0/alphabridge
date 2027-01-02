@@ -99,6 +99,50 @@ describe('Chat sessions', () => {
     expect(screen.queryByText('First session msg')).not.toBeInTheDocument()
   })
 
+  it('treats a malformed session id as a new chat without fetching it', async () => {
+    const fetched: string[] = []
+    server.use(
+      http.get('*/api/chat/sessions', () => HttpResponse.json([s1])),
+      http.get('*/api/chat/sessions/:sid', ({ params }) => {
+        fetched.push(String(params.sid))
+        return HttpResponse.json({ error: 'not found' }, { status: 404 })
+      }),
+    )
+    renderAt('/chat/abc')
+    expect(await screen.findByRole('button', { name: 'Retirement check' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Ask about your plan…')).toBeInTheDocument()
+    expect(fetched).toEqual([])
+  })
+
+  it('ignores a slow response from a session the user already left', async () => {
+    const s2 = { id: 2, title: 'Tax plan', title_source: 'auto', updated_at: '2026-01-02', message_count: 1 }
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    let firstDone = false
+    const second = { ...s2, messages: [{ id: 2, role: 'assistant', content: 'Second session msg', tools: [] }] }
+    server.use(
+      http.get('*/api/chat/sessions', () => HttpResponse.json([s1, s2])),
+      http.get('*/api/chat/sessions/1', async () => {
+        await firstGate
+        firstDone = true
+        return HttpResponse.json({ ...s1, messages: [{ id: 1, role: 'user', content: 'First session msg', tools: [] }] })
+      }),
+      http.get('*/api/chat/sessions/2', () => HttpResponse.json(second)),
+    )
+    const user = userEvent.setup()
+    renderAt('/chat/1')
+    await user.click(await screen.findByRole('button', { name: 'Tax plan' }))
+    expect(await screen.findByText('Second session msg')).toBeInTheDocument()
+    releaseFirst()
+    await waitFor(() => expect(firstDone).toBe(true))
+    // let the late response's .then run before asserting it changed nothing
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByText('Second session msg')).toBeInTheDocument()
+    expect(screen.queryByText('First session msg')).not.toBeInTheDocument()
+  })
+
   it('renders assistant markdown but keeps user text plain', async () => {
     server.use(
       http.get('*/api/chat/sessions', () => HttpResponse.json([s1])),

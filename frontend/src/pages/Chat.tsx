@@ -17,7 +17,9 @@ const SUGGESTIONS = [
 export default function Chat() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
-  const id = sessionId ? Number(sessionId) : null
+  const parsedId = Number(sessionId)
+  // A malformed /chat/:sessionId (e.g. /chat/abc) is treated as a new chat; NaN would never equal itself below.
+  const id = sessionId && Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : null
   const sessions = useAsync(api.chatSessions)
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
   const [input, setInput] = useState('')
@@ -35,7 +37,7 @@ export default function Chat() {
     end.current?.scrollIntoView({ behavior: 'smooth' })
   }, [msgs, busy])
 
-  if (id !== prevId) {
+  if (!Object.is(id, prevId)) {
     setPrevId(id)
     setErr(null)
     setSaved(false)
