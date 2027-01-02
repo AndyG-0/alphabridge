@@ -1,10 +1,11 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 import db
 from models import IngestionLog, Liability
 from schemas import LiabilityIn
 from security import safe_filename, validate_upload
 from services import doc_reader, ingestion, institutions, liability_ingest
+from services.errors import ParseFailed
 
 bp = Blueprint("liabilities", __name__, url_prefix="/api")
 
@@ -74,11 +75,17 @@ def liability_upload():
             result = liability_ingest.parse_image(data)
         else:
             result = liability_ingest.parse_csv(data.decode("utf-8-sig", errors="replace"))
+    except ParseFailed as e:
+        s = db.session()
+        s.add(IngestionLog(filename=name, status="ERROR", message=e.message[:500]))
+        s.commit()
+        raise
     except Exception as e:
+        current_app.logger.warning("liability ingest parse failed for %s", name, exc_info=True)
         s = db.session()
         s.add(IngestionLog(filename=name, status="ERROR", message=str(e)[:500]))
         s.commit()
-        return jsonify(error=f"Could not parse {name}: {e}"), 422
+        raise ParseFailed(f"Could not parse {name}; see import history for details.") from e
     if not result.debts:
         return jsonify(error="No debts found in file", warnings=result.warnings), 422
     return jsonify(liability_ingest.apply_parse(result, name)), 201

@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, request
 
 from routes._helpers import get_profile
 from services import early_access as ea
+from services.errors import UserError
 
 bp = Blueprint("early_access", __name__, url_prefix="/api")
 
@@ -23,8 +24,10 @@ def sepp():
             request.args.get("table", "single"),
             request.args.get("mid_term_rate", type=float),
         )
-    except (KeyError, ValueError) as e:
-        return jsonify(error=str(e)), 400
+    except KeyError as e:
+        raise UserError("balance and age are required") from e
+    except ValueError as e:
+        raise UserError(str(e)) from e
     return jsonify(out)
 
 
@@ -44,4 +47,4 @@ def roth_order():
             )
         )
     except (KeyError, ValueError, TypeError) as e:
-        return jsonify(error=str(e)), 400
+        raise UserError("withdraw, age, year and roth_open_year are required valid values") from e

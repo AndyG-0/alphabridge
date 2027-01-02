@@ -27,6 +27,7 @@ from services import (
     tax_lots,
     xray,
 )
+from services.errors import ParseFailed
 from services.importers import ibkr, mapper, ofx
 from services.serializers import account_dict, holding_dict
 
@@ -296,11 +297,17 @@ def ingest():
                     return jsonify(error="This is a lot-level cost-basis export. Use 'Import tax lots' so it isn't read as positions."), 422
                 else:
                     result = ingestion.parse_csv(text)
+    except ParseFailed as e:
+        s = db.session()
+        s.add(IngestionLog(filename=name, account_id=account_id, status="ERROR", message=e.message[:500]))
+        s.commit()
+        raise
     except Exception as e:
+        current_app.logger.warning("portfolio ingest parse failed for %s", name, exc_info=True)
         s = db.session()
         s.add(IngestionLog(filename=name, account_id=account_id, status="ERROR", message=str(e)[:500]))
         s.commit()
-        return jsonify(error=f"Could not parse {name}: {e}"), 422
+        raise ParseFailed(f"Could not parse {name}; see import history for details.") from e
     if result.pension:
         if any(c["level"] == "fail" for c in result.checks):
             return jsonify(error="The statement's arithmetic doesn't add up; nothing was imported.", checks=result.checks), 422

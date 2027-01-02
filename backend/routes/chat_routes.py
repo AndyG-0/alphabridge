@@ -1,5 +1,7 @@
 """Ask-the-AI chat. The model calls read-only tools; the math stays in Python."""
 
+import logging
+
 from flask import Blueprint, jsonify, request
 from sqlalchemy import func
 
@@ -7,9 +9,11 @@ import db
 from models import ChatMessage, ChatSession, utcnow
 from schemas import ChatMessageIn, ChatSessionPatch
 from services import chat_tools, llm_router, prompts
+from services.errors import llm_error_message
 from services.llm_router import LLMNotConfigured, chat_with_tools
 
 bp = Blueprint("chat", __name__, url_prefix="/api")
+log = logging.getLogger("alphabridge.chat")
 
 HISTORY_LIMIT = 30
 TITLE_SYSTEM = "Write a 3-6 word title for this conversation about household finance. Reply with the title only: no quotes, no trailing period."
@@ -105,7 +109,8 @@ def session_send(sid):
     except LLMNotConfigured as e:
         return jsonify(error=str(e)), 400
     except Exception as e:
-        return jsonify(error=f"LLM call failed: {e}"), 502
+        log.warning("chat LLM call failed", exc_info=True)
+        return jsonify(error=llm_error_message(e)), 502
     reply = prompts.guard_arithmetic(body.content, reply, results) or reply
     s = db.session()
     first = not c.messages

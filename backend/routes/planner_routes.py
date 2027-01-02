@@ -14,6 +14,7 @@ from services import roth as roth_svc
 from services import spending as spending_svc
 from services import withdrawal_strategies as ws_svc
 from services import withdrawals as withdrawals_svc
+from services.errors import NotFound, Unavailable, UserError
 
 bp = Blueprint("planner", __name__, url_prefix="/api")
 
@@ -161,11 +162,11 @@ def assumptions_route():
 def assumptions_save():
     body = request.get_json(silent=True) or {}
     if not isinstance(body.get("overrides"), dict):
-        return jsonify({"error": "overrides object required"}), 400
+        raise UserError("overrides object required")
     try:
         return jsonify(planner.save_assumptions(body["overrides"]))
     except ValueError as e:
-        return jsonify({"error": str(e)}), 400
+        raise UserError(str(e)) from e
 
 
 @bp.get("/planner/fee-drag")
@@ -251,7 +252,7 @@ def scenario_compare():
     try:
         return jsonify(planner.compare_scenarios_query(p, ids, names, n=n, n_sims=request.args.get("sims", 1500, type=int), strict_presets=True))
     except ValueError as e:
-        return jsonify(error=str(e)), 400
+        raise UserError(str(e)) from e
 
 
 @bp.get("/planner/tornado")
@@ -268,7 +269,7 @@ def solve():
             )
         )
     except ValueError as e:
-        return jsonify(error=str(e)), 400
+        raise UserError(str(e)) from e
 
 
 @bp.get("/planner/event-templates")
@@ -342,9 +343,9 @@ def cash():
     p = get_profile()
     try:
         market, notes = market_data.market_inputs(current_app.config["FRED_API_KEY"])
-    except Exception:
+    except Exception as e:
         current_app.logger.exception("cash plan: market data unavailable")
-        return jsonify(error="Market data unavailable"), 503
+        raise Unavailable("Market data unavailable") from e
     mmf = planner.effective_mmf_yield(p, market)
     rec = planner.cash_recommendation(s, p, mmf, market)
     rec["market"] = market.__dict__
@@ -361,7 +362,8 @@ def cash_plan_route():
     try:
         market, notes = market_data.market_inputs(current_app.config["FRED_API_KEY"])
     except Exception as e:
-        return jsonify(error=f"Market data unavailable: {e}"), 503
+        current_app.logger.exception("cash plan: market data unavailable")
+        raise Unavailable("Market data unavailable") from e
     mmf = planner.effective_mmf_yield(p, market)
     a = request.args
     opts: dict = {}
@@ -419,8 +421,8 @@ def cash_backtest_route():
 def menu_grade(aid):
     try:
         return jsonify(planner.account_menu_grade(aid, require_menu=False))
-    except LookupError:
-        return jsonify(error="not found"), 404
+    except LookupError as e:
+        raise NotFound() from e
 
 
 @bp.get("/planner/debt")

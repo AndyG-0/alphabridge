@@ -1,6 +1,7 @@
 """Read-only tools the chat agent can call. Every number comes from deterministic code or cached market data."""
 
 import json
+import logging
 from datetime import date
 
 from flask import current_app
@@ -56,10 +57,12 @@ from services import pension as pension_svc
 from services import quant_engine as qe
 from services import research_pipeline as rp
 from services import withdrawal_strategies as ws
+from services.errors import UserError
 from services.profile import get_profile
 from services.serializers import account_dict
 
 MAX_RESULT_CHARS = 12000
+log = logging.getLogger("alphabridge.chat_tools")
 
 
 def _obj(props: dict, required: list[str] | None = None) -> dict:
@@ -983,6 +986,9 @@ def dispatch(name: str, args: dict) -> str:
         return json.dumps({"error": f"unknown tool {name}"})
     try:
         out = json.dumps(fn(args), default=str)
-    except Exception as e:
-        out = json.dumps({"error": f"{type(e).__name__}: {e}"})
+    except UserError as e:
+        out = json.dumps({"error": e.message})
+    except Exception:
+        log.exception("chat tool %s failed", name)
+        out = json.dumps({"error": "tool failed"})
     return out if len(out) <= MAX_RESULT_CHARS else out[:MAX_RESULT_CHARS] + '..."[truncated]'

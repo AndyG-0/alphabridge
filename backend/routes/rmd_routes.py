@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, request
 
 from routes._helpers import get_profile
 from services import rmd as rmd_svc
+from services.errors import UserError
 
 bp = Blueprint("rmd", __name__, url_prefix="/api")
 
@@ -23,5 +24,5 @@ def rmd_inherited():
             eligible_designated=request.args.get("eligible") == "1",
         )
     except (KeyError, ValueError) as e:
-        return jsonify(error=str(e)), 400
+        raise UserError("balance, beneficiary_age and death_year are required valid values") from e
     return jsonify(out)
