@@ -80,6 +80,8 @@ def test_share_token(seeded):
         assert export.verify_share_token(f"0.{exp}.{export._sig(f'report:0:{exp}')}", now=1500) is None
         assert export.verify_share_token("garbage", now=1500) is None
         assert export.verify_share_token(f"².{exp}.{sig}", now=1500) is None
+        assert export.verify_share_token(f"{uid}.{exp}.é", now=1500) is None
+        assert export.verify_share_token(f"{'9' * 5000}.{exp}.{sig}", now=1500) is None
         assert export.make_share_token(999, now=0)["token"].startswith(f"1.{30 * 86400}.")
 
 
@@ -94,6 +96,7 @@ def test_share_link_is_scoped_to_report(seeded):
     assert c.get(f"/api/share/{token}/report.pdf").data.startswith(b"%PDF")
     assert c.get(f"/api/share/{token}/report.xlsx").status_code == 401  # not a share path
     assert c.get("/api/share/bad.token/report.csv").status_code == 404
+    assert c.get("/api/share/1.9999999999.%C3%A9/report.csv").status_code == 404
     assert c.get("/api/profile").status_code == 401
     assert c.get("/api/export/json").status_code == 401
 

@@ -222,15 +222,14 @@ def verify_share_token(token: str, now: float | None = None) -> int | None:
     if len(parts) != 3:
         return None
     uid, exp, sig = parts
-    if not uid.isascii() or not uid.isdigit() or not exp.isascii() or not exp.isdigit() or not sig:
+    if not uid.isascii() or not uid.isdigit() or not exp.isascii() or not exp.isdigit() or not sig or not sig.isascii():
         return None
-    if int(uid) <= 0:
-        return None
-    if not hmac.compare_digest(sig, _sig(f"report:{uid}:{exp}")):
+    if not hmac.compare_digest(sig.encode(), _sig(f"report:{uid}:{exp}").encode()):
         return None
     if int(exp) <= (now if now is not None else time.time()):
         return None
-    return int(uid)
+    uid_int = int(uid)
+    return uid_int if uid_int > 0 else None
 
 
 # ---- encrypted backup -----------------------------------------------------------------------------------------------
