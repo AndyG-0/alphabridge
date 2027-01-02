@@ -18,6 +18,10 @@ def _is_share(path: str) -> bool:
     return path.startswith("/api/share/") and path.endswith((".csv", ".pdf"))
 
 
+def _is_bearer_exempt() -> bool:
+    return request.method == "OPTIONS" or request.path in ("/api/health", "/api/ready") or _is_share(request.path)
+
+
 def create_app(overrides: dict | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_object(Config)
@@ -40,7 +44,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.before_request
     def _auth():
         token = app.config["ACCESS_TOKEN"]
-        if not token or request.method == "OPTIONS" or request.path in ("/api/health", "/api/ready") or _is_share(request.path):
+        if not token or _is_bearer_exempt():
             return None
         who = client_key()
         if limiter.blocked(who):
@@ -53,6 +57,8 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.before_request
     def _user():
+        if _is_bearer_exempt():
+            return None
         raw = request.headers.get("X-AlphaBridge-User", "").strip()
         if not raw:
             return None
@@ -60,7 +66,7 @@ def create_app(overrides: dict | None = None) -> Flask:
 
         from models import UserProfile
 
-        if not raw.isdigit() or db.session().get(UserProfile, int(raw)) is None:
+        if not raw.isascii() or not raw.isdigit() or db.session().get(UserProfile, int(raw)) is None:
             return jsonify(error="unknown user"), 400
         g.user_id = int(raw)
         return None

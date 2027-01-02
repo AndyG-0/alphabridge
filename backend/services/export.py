@@ -4,7 +4,7 @@
   with this install's APP_SECRET and would be unreadable elsewhere) and rebuildable caches are excluded.
 * Backups are the JSON export encrypted with Fernet (APP_SECRET) and written to a local directory, WebDAV or S3.
   Destination settings come from the environment so credentials never sit in the database.
-* Share tokens are HMAC-signed `<expiry>.<signature>` strings that unlock only the read-only report routes.
+* Share tokens are HMAC-signed `<uid>.<expiry>.<signature>` strings that unlock only the read-only report routes for one user.
 """
 
 import base64
@@ -25,6 +25,7 @@ from sqlalchemy import Boolean, Date, DateTime, delete, insert, select
 from models import Base
 from services import chat_tools
 from services.crypto import decrypt, encrypt
+from userctx import current_user_id
 
 EXPORT_VERSION = 1
 EXCLUDED_TABLES = {"llm_config", "notification_config", "simplefin_config", "market_cache", "screener_result", "run_snapshot"}
@@ -212,16 +213,23 @@ def _sig(payload: str) -> str:
 def make_share_token(days: int = 7, now: float | None = None) -> dict:
     days = max(1, min(int(days), MAX_SHARE_DAYS))
     expires = int((now if now is not None else time.time()) + days * 86400)
-    return {"token": f"{expires}.{_sig(f'report:{expires}')}", "expires": datetime.fromtimestamp(expires, UTC).isoformat()}
+    uid = current_user_id()
+    return {"token": f"{uid}.{expires}.{_sig(f'report:{uid}:{expires}')}", "expires": datetime.fromtimestamp(expires, UTC).isoformat()}
 
 
-def verify_share_token(token: str, now: float | None = None) -> bool:
-    exp, _, sig = token.partition(".")
-    if not exp.isdigit() or not sig:
-        return False
-    if not hmac.compare_digest(sig, _sig(f"report:{exp}")):
-        return False
-    return int(exp) > (now if now is not None else time.time())
+def verify_share_token(token: str, now: float | None = None) -> int | None:
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    uid, exp, sig = parts
+    if not uid.isascii() or not uid.isdigit() or not exp.isascii() or not exp.isdigit() or not sig or not sig.isascii():
+        return None
+    if not hmac.compare_digest(sig.encode(), _sig(f"report:{uid}:{exp}").encode()):
+        return None
+    if int(exp) <= (now if now is not None else time.time()):
+        return None
+    uid_int = int(uid)
+    return uid_int if uid_int > 0 else None
 
 
 # ---- encrypted backup -----------------------------------------------------------------------------------------------

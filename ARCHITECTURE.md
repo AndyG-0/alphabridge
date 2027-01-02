@@ -30,8 +30,9 @@ MCP client ──stdio / HTTP──> mcp_server.py ─────────�
 2. `app._auth` checks `Authorization: Bearer <ACCESS_TOKEN>` with a constant-time compare. `/api/health`, `/api/ready`
    and signed share links (`/api/share/<token>/report.*`) skip it. Failures are counted per client by
    `security.AuthRateLimiter`, which returns 429 after `AUTH_MAX_FAILURES` per window.
-3. `app._user` reads the optional `X-AlphaBridge-User` header into `g.user_id`. `userctx.current_user_id()` returns it,
-   or user 1 (single-user installs).
+3. `app._user` reads the optional `X-AlphaBridge-User` header into `g.user_id` (ignored on bearer-exempt paths;
+   share links carry the user id in the signed token). `userctx.current_user_id()` returns it, or user 1
+   (single-user installs).
 4. The route validates the body with Pydantic (a `ValidationError` becomes a 400), calls services, and returns JSON.
    Unhandled exceptions are logged and returned as `{"error": ...}` with status 500.
 5. `teardown_appcontext` removes the scoped session.
