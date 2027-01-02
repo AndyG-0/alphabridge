@@ -3,9 +3,10 @@
 `/api/share/<token>/...` is the only unauthenticated-by-bearer prefix (see app._auth); the signed token scopes it to the report.
 """
 
-from flask import Blueprint, Response, abort, current_app, jsonify, request
+from flask import Blueprint, Response, abort, current_app, g, jsonify, request
 
 import db
+from models import UserProfile
 from services import export
 
 bp = Blueprint("export", __name__, url_prefix="/api")
@@ -69,6 +70,8 @@ def run_backup():
 
 @bp.get("/share/<token>/report.<fmt>")
 def shared_report(token, fmt):
-    if not export.verify_share_token(token):
+    uid = export.verify_share_token(token)
+    if uid is None or db.session().get(UserProfile, uid) is None:
         abort(404)
+    g.user_id = uid
     return _report(fmt)
