@@ -13,8 +13,7 @@ export default tseslint.config(
     files: ['**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
     plugins: { 'react-hooks': reactHooks },
-    // set-state-in-effect is pre-existing across pages; fix gradually, then flip to error.
-    rules: { ...reactHooks.configs.recommended.rules, 'react-hooks/set-state-in-effect': 'warn' },
+    rules: { ...reactHooks.configs.recommended.rules },
   },
   {
     rules: {

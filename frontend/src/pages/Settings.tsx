@@ -2,7 +2,7 @@ import AboutCard from './AboutCard'
 import AssetsEditor from './AssetsEditor'
 import DataCard from './DataCard'
 import SyncCard from './SyncCard'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, type Liability, type LiabilityIn, type LiabilityKind, type Owner, type Profile } from '../api/client'
 import { Button, Card, Err, Input, pct } from '../components/ui'
 import { useAsync } from '../hooks'
@@ -307,15 +307,23 @@ export default function Settings() {
   const [p, setP] = useState<Partial<Profile>>({})
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState<unknown>(null)
-  useEffect(() => {
-    if (llm.data) setL((x) => ({ ...x, ...llm.data!, api_key: '' }))
-  }, [llm.data])
-  useEffect(() => {
-    if (notif.data) setN((x) => ({ ...x, smtp_host: notif.data!.smtp_host, smtp_user: notif.data!.smtp_user, smtp_to: notif.data!.smtp_to }))
-  }, [notif.data])
-  useEffect(() => {
+  const [syncedLlm, setSyncedLlm] = useState(llm.data)
+  if (llm.data !== syncedLlm) {
+    setSyncedLlm(llm.data)
+    const d = llm.data
+    if (d) setL((x) => ({ ...x, ...d, api_key: '' }))
+  }
+  const [syncedNotif, setSyncedNotif] = useState(notif.data)
+  if (notif.data !== syncedNotif) {
+    setSyncedNotif(notif.data)
+    const d = notif.data
+    if (d) setN((x) => ({ ...x, smtp_host: d.smtp_host, smtp_user: d.smtp_user, smtp_to: d.smtp_to }))
+  }
+  const [syncedProf, setSyncedProf] = useState(prof.data)
+  if (prof.data !== syncedProf) {
+    setSyncedProf(prof.data)
     if (prof.data) setP(prof.data)
-  }, [prof.data])
+  }
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setErr(null)
     setMsg('')

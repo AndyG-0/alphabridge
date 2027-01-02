@@ -17,7 +17,9 @@ const SUGGESTIONS = [
 export default function Chat() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
-  const id = sessionId ? Number(sessionId) : null
+  const parsedId = Number(sessionId)
+  // A malformed /chat/:sessionId (e.g. /chat/abc) is treated as a new chat; NaN would never equal itself below.
+  const id = sessionId && Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : null
   const sessions = useAsync(api.chatSessions)
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
   const [input, setInput] = useState('')
@@ -28,34 +30,48 @@ export default function Chat() {
   const [scenario, setScenario] = useState('')
   const [memory, setMemory] = useState('')
   const [saved, setSaved] = useState(false)
-  const loaded = useRef<number | null>(null) // the session whose messages are in state; avoids reloading one we just created
+  const [prevId, setPrevId] = useState<number | null>(id)
+  const createdId = useRef<number | null>(null) // avoids reloading a session we just created
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'smooth' })
   }, [msgs, busy])
 
-  useEffect(() => {
-    if (id === loaded.current) return
-    loaded.current = id
+  if (!Object.is(id, prevId)) {
+    setPrevId(id)
     setErr(null)
     setSaved(false)
     if (id === null) {
       setMsgs([])
       setScenario('')
       setMemory('')
+    }
+  }
+
+  useEffect(() => {
+    if (id === null) {
+      createdId.current = null
       return
     }
+    if (createdId.current === id) return
+    createdId.current = null
+    let cancelled = false
     api
       .chatSession(id)
       .then((s) => {
+        if (cancelled) return
         setMsgs(s.messages)
         setScenario(s.scenario ?? '')
         setMemory(s.memory ?? '')
       })
       .catch((e) => {
+        if (cancelled) return
         setErr(e)
         setMsgs([])
       })
+    return () => {
+      cancelled = true
+    }
   }, [id])
 
   const send = async (text: string) => {
@@ -69,7 +85,7 @@ export default function Chat() {
       let sid = id
       if (sid === null) {
         sid = (await api.createChatSession()).id
-        loaded.current = sid
+        createdId.current = sid
         navigate(`/chat/${sid}`, { replace: true })
       }
       const r = await api.sendChat(sid, content)
